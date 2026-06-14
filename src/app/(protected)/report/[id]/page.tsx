@@ -8,8 +8,23 @@ import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { ShieldCheck, FileDown, Bookmark, Share2, Scale, Info, Loader2 } from "lucide-react";
+import { 
+  ShieldCheck, 
+  FileDown, 
+  Bookmark, 
+  Share2, 
+  Scale, 
+  Info, 
+  Loader2, 
+  AlertCircle, 
+  CheckCircle2, 
+  ArrowLeft,
+  Search,
+  AlertTriangle,
+  Lightbulb
+} from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
+import Link from "next/link";
 
 export default function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -29,9 +44,11 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
           setReport(snapshot.data());
           
           // Check if bookmarked
-          const bookmarkRef = doc(db, "bookmarks", `${user?.uid}_${id}`);
-          const bSnapshot = await getDoc(bookmarkRef);
-          setIsBookmarked(bSnapshot.exists());
+          if (user) {
+            const bookmarkRef = doc(db, "bookmarks", `${user.uid}_${id}`);
+            const bSnapshot = await getDoc(bookmarkRef);
+            setIsBookmarked(bSnapshot.exists());
+          }
         }
       } catch (err) {
         console.error("Fetch report error:", err);
@@ -39,7 +56,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
         setLoading(false);
       }
     };
-    if (user && id) fetchReport();
+    if (id) fetchReport();
   }, [id, user]);
 
   const handleExportPDF = () => {
@@ -59,8 +76,8 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
           userId: user.uid,
           reportId: id,
           inputText: report.inputText,
-          classification: report.classification,
-          authenticityScore: report.authenticityScore,
+          verdict: report.verdict,
+          confidenceScore: report.confidenceScore,
           createdAt: serverTimestamp(),
         });
         toast({ title: "Report bookmarked" });
@@ -77,7 +94,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
   if (loading) return (
     <div className="flex flex-col items-center justify-center py-20 min-h-[60vh]">
       <Loader2 className="w-10 h-10 text-primary animate-spin mb-4" />
-      <p className="text-muted-foreground">Loading Intelligence Report...</p>
+      <p className="text-muted-foreground">Generating Intelligence Report...</p>
     </div>
   );
 
@@ -92,26 +109,33 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
   );
 
   const scoreData = [
-    { name: "Authenticity", value: report.authenticityScore },
-    { name: "Remainder", value: 100 - report.authenticityScore },
+    { name: "Confidence", value: report.confidenceScore },
+    { name: "Remainder", value: 100 - report.confidenceScore },
   ];
 
-  const getClassificationColor = (c: string) => {
-    switch (c) {
-      case "Real": return "bg-green-500/20 text-green-500 border-green-500/30";
-      case "Fake": return "bg-red-500/20 text-red-500 border-red-500/30";
-      case "Misleading": return "bg-orange-500/20 text-orange-500 border-orange-500/30";
-      case "Clickbait": return "bg-purple-500/20 text-purple-500 border-purple-500/30";
-      default: return "bg-blue-500/20 text-blue-500 border-blue-500/30";
+  const getVerdictColor = (v: string) => {
+    switch (v) {
+      case "Likely True": return "bg-green-500 text-white border-green-600";
+      case "Likely Fake": return "bg-red-500 text-white border-red-600";
+      case "Misleading": return "bg-orange-500 text-white border-orange-600";
+      case "Satire/Opinion": return "bg-purple-500 text-white border-purple-600";
+      default: return "bg-blue-500 text-white border-blue-600";
     }
   };
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 print:m-0 print:p-0">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
-        <div>
-          <h1 className="text-2xl font-headline font-bold">Verification Report</h1>
-          <p className="text-xs text-muted-foreground uppercase tracking-widest mt-1">ID: {id}</p>
+        <div className="flex items-center gap-4">
+          <Link href="/history">
+            <Button variant="ghost" size="icon">
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-headline font-bold">Verification Report</h1>
+            <p className="text-xs text-muted-foreground uppercase tracking-widest mt-1">Ref ID: {id}</p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button 
@@ -136,18 +160,17 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
       <div className="grid md:grid-cols-3 gap-8">
         <div className="md:col-span-2 space-y-8">
           <Card className="glass-card overflow-hidden">
-            <div className={`h-2 w-full ${report.riskLevel === 'High' ? 'bg-red-500' : report.riskLevel === 'Medium' ? 'bg-yellow-500' : 'bg-green-500'}`} />
+            <div className={`h-2 w-full ${getVerdictColor(report.verdict).split(' ')[0]}`} />
             <CardContent className="p-8">
               <div className="flex flex-col md:flex-row items-center gap-8">
-                <div className="relative w-48 h-48">
+                <div className="relative w-48 h-48 shrink-0">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
                         data={scoreData}
-                        innerRadius={60}
+                        innerRadius={65}
                         outerRadius={80}
-                        startAngle={180}
-                        endAngle={0}
+                        paddingAngle={5}
                         dataKey="value"
                       >
                         <Cell fill="hsl(var(--primary))" />
@@ -155,47 +178,28 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
                       </Pie>
                     </PieChart>
                   </ResponsiveContainer>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center pt-8">
-                    <span className="text-4xl font-bold font-headline">{report.authenticityScore}%</span>
-                    <span className="text-[10px] uppercase text-muted-foreground tracking-widest">Authenticity</span>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-4xl font-bold font-headline">{report.confidenceScore}%</span>
+                    <span className="text-[10px] uppercase text-muted-foreground tracking-widest">Confidence</span>
                   </div>
                 </div>
 
-                <div className="flex-1 space-y-6 w-full">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h2 className="text-3xl font-bold font-headline tracking-tight">{report.classification}</h2>
-                      <div className="flex items-center mt-2 space-x-2">
-                        <Badge variant="outline" className={getClassificationColor(report.classification)}>
-                          {report.classification}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">• {report.confidence} Confidence</span>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xs text-muted-foreground uppercase mb-1">Risk Level</p>
-                      <Badge className={report.riskLevel === 'High' ? 'bg-red-500' : report.riskLevel === 'Medium' ? 'bg-yellow-500' : 'bg-green-500'}>
-                        {report.riskLevel}
-                      </Badge>
-                    </div>
+                <div className="flex-1 space-y-6 w-full text-center md:text-left">
+                  <div>
+                    <Badge className={`text-lg px-4 py-1 mb-2 font-headline uppercase ${getVerdictColor(report.verdict)}`}>
+                      {report.verdict}
+                    </Badge>
+                    <h2 className="text-xl font-bold mt-4 leading-snug">
+                      {report.summary}
+                    </h2>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/5">
-                    <div>
-                      <p className="text-xs text-muted-foreground uppercase mb-1">Source Credibility</p>
-                      <div className="flex items-center space-x-2">
-                        <Scale className="w-4 h-4 text-primary" />
-                        <span className="font-bold">{report.sourceCredibilityScore}/100</span>
-                      </div>
+                  {report.isFallback && (
+                    <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-3 flex items-center gap-3 text-yellow-500 text-xs">
+                      <AlertTriangle className="w-4 h-4" />
+                      AI verification is limited. Displaying linguistic pattern analysis.
                     </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground uppercase mb-1">Bias Detected</p>
-                      <div className="flex items-center space-x-2">
-                        <Scale className="w-4 h-4 text-primary" />
-                        <span className="font-bold">{report.bias}</span>
-                      </div>
-                    </div>
-                  </div>
+                  )}
                 </div>
               </div>
             </CardContent>
@@ -203,10 +207,10 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
 
           <Card className="glass-card">
             <CardHeader>
-              <CardTitle className="flex items-center">
-                <ShieldCheck className="mr-2 w-5 h-5 text-primary" /> AI Explanation
+              <CardTitle className="flex items-center text-xl">
+                <ShieldCheck className="mr-2 w-5 h-5 text-primary" /> Comprehensive Explanation
               </CardTitle>
-              <CardDescription>Comprehensive reasoning for the verification results.</CardDescription>
+              <CardDescription>Logical reasoning for the analysis verdict.</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="prose prose-invert max-w-none text-muted-foreground leading-relaxed whitespace-pre-wrap">
@@ -214,47 +218,78 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
               </div>
             </CardContent>
           </Card>
+
+          <div className="grid md:grid-cols-2 gap-6">
+            <Card className="glass-card border-red-500/20 bg-red-500/5">
+              <CardHeader>
+                <CardTitle className="text-sm font-bold flex items-center text-red-500">
+                  <AlertCircle className="mr-2 w-4 h-4" /> Red Flags Detected
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {report.redFlags?.length > 0 ? report.redFlags.map((flag: string, i: number) => (
+                  <div key={i} className="flex items-start gap-2 text-xs text-muted-foreground">
+                    <span className="text-red-500 font-bold">•</span> {flag}
+                  </div>
+                )) : (
+                  <p className="text-xs italic opacity-50">No critical red flags found.</p>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="glass-card border-green-500/20 bg-green-500/5">
+              <CardHeader>
+                <CardTitle className="text-sm font-bold flex items-center text-green-500">
+                  <CheckCircle2 className="mr-2 w-4 h-4" /> Credibility Signals
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {report.evidenceSignals?.length > 0 ? report.evidenceSignals.map((sig: string, i: number) => (
+                  <div key={i} className="flex items-start gap-2 text-xs text-muted-foreground">
+                    <span className="text-green-500 font-bold">•</span> {sig}
+                  </div>
+                )) : (
+                  <p className="text-xs italic opacity-50">No strong evidence signals detected.</p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </div>
 
         <div className="space-y-6">
           <Card className="glass-card">
             <CardHeader className="pb-4">
-              <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">Suspicious Elements</CardTitle>
+              <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground flex items-center">
+                <Lightbulb className="w-4 h-4 mr-2 text-yellow-500" /> Recommendation
+              </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-red-400">Suspicious Keywords</p>
-                <div className="flex flex-wrap gap-2">
-                  {report.suspiciousKeywords.length > 0 ? report.suspiciousKeywords.map((k: string) => (
-                    <Badge key={k} variant="outline" className="text-[10px] bg-red-500/5">{k}</Badge>
-                  )) : <span className="text-xs italic opacity-50">No critical keywords found</span>}
-                </div>
-              </div>
-              
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-orange-400">Clickbait Indicators</p>
-                <div className="flex flex-wrap gap-2">
-                  {report.clickbaitIndicators.length > 0 ? report.clickbaitIndicators.map((k: string) => (
-                    <Badge key={k} variant="outline" className="text-[10px] bg-orange-500/5">{k}</Badge>
-                  )) : <span className="text-xs italic opacity-50">None detected</span>}
-                </div>
-              </div>
+            <CardContent>
+              <p className="text-sm text-muted-foreground leading-relaxed italic">
+                "{report.recommendation}"
+              </p>
+            </CardContent>
+          </Card>
 
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-purple-400">Emotional Manipulation</p>
-                <div className="flex flex-wrap gap-2">
-                  {report.emotionalManipulationTerms.length > 0 ? report.emotionalManipulationTerms.map((k: string) => (
-                    <Badge key={k} variant="outline" className="text-[10px] bg-purple-500/5">{k}</Badge>
-                  )) : <span className="text-xs italic opacity-50">Clean linguistic tone</span>}
+          <Card className="glass-card">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground flex items-center">
+                <Scale className="w-4 h-4 mr-2 text-primary" /> Fact-Check Checklist
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {report.factCheckChecklist?.map((item: string, i: number) => (
+                <div key={i} className="flex items-center gap-3 p-2 rounded bg-white/5 border border-white/5">
+                  <div className="w-4 h-4 rounded-full border border-primary/50 shrink-0" />
+                  <span className="text-xs text-muted-foreground">{item}</span>
                 </div>
-              </div>
+              ))}
             </CardContent>
           </Card>
 
           <Card className="glass-card">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-bold flex items-center">
-                <Info className="mr-2 w-4 h-4 text-blue-400" /> Original Input
+                <Info className="mr-2 w-4 h-4 text-blue-400" /> Analyzed Content
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -274,7 +309,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
       </div>
 
       <div className="p-4 text-center text-[10px] text-muted-foreground border-t border-white/5 print:block hidden">
-        This report is AI-assisted and should be verified with trusted official sources. TruthLens AI Verification Report © 2024.
+        This report is generated by TruthLens AI Verification Engine. Verified reports are intended for media literacy purposes only.
       </div>
     </div>
   );

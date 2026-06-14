@@ -28,8 +28,8 @@ export default function BookmarksPage() {
       });
       // Client-side sort to avoid composite index error
       setBookmarks(data.sort((a, b) => {
-        const timeA = a.createdAt?.toMillis() || 0;
-        const timeB = b.createdAt?.toMillis() || 0;
+        const timeA = a.createdAt?.toMillis?.() || 0;
+        const timeB = b.createdAt?.toMillis?.() || 0;
         return timeB - timeA;
       }));
     } catch (err) {
@@ -54,13 +54,12 @@ export default function BookmarksPage() {
     }
   };
 
-  const getClassificationColor = (c: string) => {
-    switch (c) {
-      case "Real": return "text-green-500 bg-green-500/10";
-      case "Fake": return "text-red-500 bg-red-500/10";
-      case "Misleading": return "text-orange-500 bg-orange-500/10";
-      case "Clickbait": return "text-purple-500 bg-purple-500/10";
-      default: return "text-blue-500 bg-blue-500/10";
+  const getVerdictColor = (v: string) => {
+    switch (v) {
+      case "Likely True": return "text-green-500 bg-green-500/10 border-green-500/20";
+      case "Likely Fake": return "text-red-500 bg-red-500/10 border-red-500/20";
+      case "Misleading": return "text-orange-500 bg-orange-500/10 border-orange-500/20";
+      default: return "text-blue-500 bg-blue-500/10 border-blue-500/20";
     }
   };
 
@@ -93,8 +92,8 @@ export default function BookmarksPage() {
               <div className="flex flex-col md:flex-row items-stretch md:items-center p-6 gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center space-x-2 mb-2">
-                    <Badge variant="outline" className={getClassificationColor(bookmark.classification)}>
-                      {bookmark.classification}
+                    <Badge variant="outline" className={getVerdictColor(bookmark.verdict)}>
+                      {bookmark.verdict}
                     </Badge>
                     <span className="text-[10px] text-muted-foreground flex items-center">
                       <Calendar className="w-3 h-3 mr-1" />
@@ -106,9 +105,9 @@ export default function BookmarksPage() {
                 
                 <div className="flex items-center justify-between md:justify-end gap-6 border-t md:border-t-0 pt-4 md:pt-0 border-white/5">
                   <div className="text-center md:text-right pr-4 border-r border-white/10">
-                    <p className="text-[10px] text-muted-foreground uppercase">Authenticity</p>
-                    <p className={`text-xl font-bold font-headline ${bookmark.authenticityScore > 70 ? 'text-green-500' : bookmark.authenticityScore > 40 ? 'text-yellow-500' : 'text-red-500'}`}>
-                      {bookmark.authenticityScore}%
+                    <p className="text-[10px] text-muted-foreground uppercase">Confidence</p>
+                    <p className="text-xl font-bold font-headline text-primary">
+                      {bookmark.confidenceScore}%
                     </p>
                   </div>
                   <div className="flex items-center space-x-2">

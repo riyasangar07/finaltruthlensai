@@ -1,130 +1,117 @@
-import { generateAiNewsAnalysisExplanation, AiNewsAnalysisExplanationInput } from "@/ai/flows/ai-news-analysis-explanation-flow";
+import { generateAiNewsAnalysis, AiNewsAnalysisOutput } from "@/ai/flows/ai-news-analysis-explanation-flow";
 
-export type AnalysisResult = {
-  authenticityScore: number;
-  classification: "Real" | "Fake" | "Misleading" | "Clickbait" | "Partially True";
-  confidence: "Low" | "Medium" | "High";
-  sourceCredibilityScore: number;
-  bias: "Left" | "Right" | "Neutral" | "Mixed";
-  sentiment: "Positive" | "Negative" | "Neutral";
-  riskLevel: "Low" | "Medium" | "High";
-  suspiciousKeywords: string[];
-  clickbaitIndicators: string[];
-  emotionalManipulationTerms: string[];
-  missingEvidenceIndicators: string[];
-  explanation: string;
+export type AnalysisResult = AiNewsAnalysisOutput & {
+  isFallback: boolean;
 };
 
-const CLICKBAIT_WORDS = ["secret", "shocking", "you won't believe", "miracle", "exposed", "truth about", "instant", "magic"];
-const EMOTIONAL_WORDS = ["terrifying", "horrific", "outrage", "disgusting", "criminal", "scandal", "vile"];
-const OFFICIAL_SOURCES = ["reuters", "apnews", "bbc", "cnn", "nytimes", "wsj", "thehindu", "pib.gov", "who.int"];
+const CLICKBAIT_WORDS = ["secret", "shocking", "unbelievable", "viral", "exposed", "truth about", "instant", "magic", "you won't believe", "miracle"];
+const EMOTIONAL_WORDS = ["terrifying", "horrific", "outrage", "disgusting", "criminal", "scandal", "vile", "must share", "government hiding", "media silent", "urgent"];
+const OFFICIAL_SOURCES = ["reuters", "apnews", "bbc", "cnn", "nytimes", "wsj", "thehindu", "pib.gov", "who.int", "official website"];
 
 export async function analyzeNewsContent(text: string, type: string): Promise<AnalysisResult> {
   const lowercaseText = text.toLowerCase();
   
-  // Rule-based heuristic scores
-  let baseScore = 75;
-  let suspiciousKeywords: string[] = [];
-  let clickbaitIndicators: string[] = [];
-  let emotionalManipulationTerms: string[] = [];
-  let missingEvidenceIndicators: string[] = [];
+  // Rule-based heuristic scores and signal gathering
+  let redFlags: string[] = [];
+  let evidenceSignals: string[] = [];
+  let baseScore = 50; // Neutral starting point
 
-  // Check clickbait
+  // 1. Clickbait check
   CLICKBAIT_WORDS.forEach(word => {
     if (lowercaseText.includes(word)) {
-      baseScore -= 8;
-      clickbaitIndicators.push(word);
+      redFlags.push(`Contains clickbait term: "${word}"`);
+      baseScore -= 10;
     }
   });
 
-  // Check emotional manipulation
+  // 2. Emotional manipulation check
   EMOTIONAL_WORDS.forEach(word => {
     if (lowercaseText.includes(word)) {
-      baseScore -= 10;
-      emotionalManipulationTerms.push(word);
+      redFlags.push(`Uses emotionally manipulative phrasing: "${word}"`);
+      baseScore -= 12;
     }
   });
 
-  // Structural checks
+  // 3. Structural checks
   if (text.toUpperCase() === text && text.length > 50) {
+    redFlags.push("Excessive use of ALL CAPS (shouting tone)");
     baseScore -= 15;
-    suspiciousKeywords.push("ALL CAPS");
   }
 
   if ((text.match(/!/g) || []).length > 3) {
-    baseScore -= 10;
-    clickbaitIndicators.push("Excessive exclamation marks");
+    redFlags.push("Excessive exclamation marks indicative of sensationalism");
+    baseScore -= 8;
   }
 
-  // Source credibility heuristics
-  let sourceScore = 50;
+  // 4. Source & Evidence checks
+  let sourceFound = false;
   OFFICIAL_SOURCES.forEach(source => {
     if (lowercaseText.includes(source)) {
-      baseScore += 15;
-      sourceScore += 30;
+      evidenceSignals.push(`Mentions reputable source: ${source}`);
+      baseScore += 25;
+      sourceFound = true;
     }
   });
 
   if (!lowercaseText.includes("http") && !lowercaseText.includes("www")) {
+    redFlags.push("Lack of direct URLs or verifiable digital links");
     baseScore -= 5;
-    missingEvidenceIndicators.push("No direct URLs cited");
+  } else {
+    evidenceSignals.push("Contains URLs for reference");
   }
 
-  // Clamp score
-  const finalAuthenticityScore = Math.min(100, Math.max(0, baseScore));
-  
-  // Classification logic
-  let classification: AnalysisResult["classification"] = "Real";
-  if (finalAuthenticityScore < 40) classification = "Fake";
-  else if (finalAuthenticityScore < 60) classification = "Misleading";
-  else if (finalAuthenticityScore < 75) classification = "Partially True";
-  
-  if (clickbaitIndicators.length > 2 && finalAuthenticityScore > 50) classification = "Clickbait";
-
-  const riskLevel: AnalysisResult["riskLevel"] = finalAuthenticityScore < 50 ? "High" : finalAuthenticityScore < 80 ? "Medium" : "Low";
-  const confidence: AnalysisResult["confidence"] = text.length > 500 ? "High" : "Medium";
-  const bias: AnalysisResult["bias"] = emotionalManipulationTerms.length > 2 ? "Mixed" : "Neutral";
-  const sentiment: AnalysisResult["sentiment"] = emotionalManipulationTerms.length > 1 ? "Negative" : "Neutral";
-
-  const ruleBasedExplanation = `TruthLens AI has analyzed the content. It found ${clickbaitIndicators.length} clickbait indicators and ${emotionalManipulationTerms.length} emotional manipulation markers. Authenticity score is ${finalAuthenticityScore}/100.`;
-
-  // Call GenAI flow for enhanced explanation
-  let finalExplanation = ruleBasedExplanation;
-  try {
-    const aiExplanationInput: AiNewsAnalysisExplanationInput = {
-      inputText: text,
-      inputType: type,
-      authenticityScore: finalAuthenticityScore,
-      classification,
-      confidence,
-      sourceCredibilityScore: sourceScore,
-      bias,
-      sentiment,
-      riskLevel,
-      suspiciousKeywords,
-      clickbaitIndicators,
-      emotionalManipulationTerms,
-      missingEvidenceIndicators,
-      ruleBasedExplanation
-    };
-    const { explanation } = await generateAiNewsAnalysisExplanation(aiExplanationInput);
-    finalExplanation = explanation;
-  } catch (err) {
-    console.error("GenAI Explanation failed, falling back to rules.", err);
+  // 5. Length check
+  if (text.length < 100) {
+    redFlags.push("Text is very short, lacking necessary context for verification");
+    baseScore -= 10;
   }
 
-  return {
-    authenticityScore: finalAuthenticityScore,
-    classification,
-    confidence,
-    sourceCredibilityScore: sourceScore,
-    bias,
-    sentiment,
-    riskLevel,
-    suspiciousKeywords,
-    clickbaitIndicators,
-    emotionalManipulationTerms,
-    missingEvidenceIndicators,
-    explanation: finalExplanation
+  // Fallback Logic
+  let fallbackVerdict: AnalysisResult["verdict"] = "Unverified";
+  if (baseScore < 30) fallbackVerdict = "Likely Fake";
+  else if (baseScore < 50) fallbackVerdict = "Misleading";
+  else if (baseScore < 75) fallbackVerdict = "Unverified";
+  else fallbackVerdict = "Likely True";
+
+  const ruleBasedFallback: AnalysisResult = {
+    verdict: fallbackVerdict,
+    confidenceScore: Math.min(95, Math.max(5, Math.abs(baseScore - 50) + 30)),
+    summary: "Preliminary rule-based scan of the content provided.",
+    explanation: `AI verification is temporarily unavailable. Based on linguistic patterns, this content has ${redFlags.length} red flags and ${evidenceSignals.length} credibility signals.`,
+    evidenceSignals,
+    redFlags,
+    factCheckChecklist: [
+      "Search for the headline on Google News",
+      "Check official government or agency websites",
+      "Look for the same story on Reuters or AP News",
+      "Verify the author's credentials"
+    ],
+    recommendation: baseScore < 50 ? "Be extremely cautious. This content shows signs of misinformation." : "The content appears to follow some professional standards, but cross-verify with primary sources.",
+    isFallback: true
   };
+
+  // Call Gemini AI
+  try {
+    const aiResult = await generateAiNewsAnalysis({ inputText: text, inputType: type });
+    return {
+      ...aiResult,
+      isFallback: false
+    };
+  } catch (err) {
+    console.error("GenAI News Analysis failed, using fallback.", err);
+    return ruleBasedFallback;
+  }
 }
+
+/**
+ * Test Examples:
+ * 
+ * Fake-style:
+ * "SHOCKING! Government secretly gives free iPhones to everyone. Share this before it is deleted."
+ * 
+ * True-style:
+ * "The Reserve Bank of India announced its latest monetary policy decision on its official website today, maintaining the repo rate at 6.5%."
+ * 
+ * Misleading:
+ * "Drinking hot water with lemon cures all viruses immediately according to a secret report."
+ */

@@ -5,14 +5,14 @@ import { collection, query, where, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { ShieldAlert, FileText, Bookmark, Scale, TrendingUp, Search } from "lucide-react";
-import { LineChart, Line, XAxis, YAxis, ResponsiveContainer } from "recharts";
+import { ShieldAlert, FileText, Bookmark, Scale, TrendingUp, Search, AlertCircle, CheckCircle2 } from "lucide-react";
+import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip } from "recharts";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const [stats, setStats] = useState({ total: 0, fake: 0, saved: 0, avgScore: 0 });
+  const [stats, setStats] = useState({ total: 0, fake: 0, saved: 0, avgConfidence: 0 });
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -26,13 +26,13 @@ export default function Dashboard() {
         const snapshot = await getDocs(q);
         
         let fakeCount = 0;
-        let totalScore = 0;
+        let totalConfidence = 0;
         const reports: any[] = [];
         
         snapshot.forEach((doc) => {
           const data = doc.data();
-          if (data.classification === "Fake" || data.classification === "Misleading") fakeCount++;
-          totalScore += data.authenticityScore;
+          if (data.verdict === "Likely Fake" || data.verdict === "Misleading") fakeCount++;
+          totalConfidence += data.confidenceScore || 0;
           reports.push({ id: doc.id, ...data });
         });
 
@@ -47,7 +47,7 @@ export default function Dashboard() {
           total: snapshot.size,
           fake: fakeCount,
           saved: reports.length,
-          avgScore: snapshot.size > 0 ? Math.round(totalScore / snapshot.size) : 0
+          avgConfidence: snapshot.size > 0 ? Math.round(totalConfidence / snapshot.size) : 0
         });
         setHistory(sortedHistory);
       } catch (err) {
@@ -72,10 +72,19 @@ export default function Dashboard() {
 
   const statCards = [
     { label: "Total Analyses", value: stats.total, icon: FileText, color: "text-blue-500" },
-    { label: "Fake/Misleading", value: stats.fake, icon: ShieldAlert, color: "text-red-500" },
+    { label: "High Risk Flags", value: stats.fake, icon: ShieldAlert, color: "text-red-500" },
     { label: "Saved Reports", value: stats.saved, icon: Bookmark, color: "text-purple-500" },
-    { label: "Avg Credibility", value: `${stats.avgScore}%`, icon: Scale, color: "text-green-500" },
+    { label: "Avg Confidence", value: `${stats.avgConfidence}%`, icon: Scale, color: "text-green-500" },
   ];
+
+  const getVerdictBadgeColor = (v: string) => {
+    switch (v) {
+      case "Likely True": return "text-green-500 bg-green-500/10";
+      case "Likely Fake": return "text-red-500 bg-red-500/10";
+      case "Misleading": return "text-orange-500 bg-orange-500/10";
+      default: return "text-blue-500 bg-blue-500/10";
+    }
+  };
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
@@ -120,6 +129,10 @@ export default function Dashboard() {
                 <LineChart data={trendData}>
                   <XAxis dataKey="day" stroke="#4b5563" fontSize={12} tickLine={false} axisLine={false} />
                   <YAxis stroke="#4b5563" fontSize={12} tickLine={false} axisLine={false} />
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))' }}
+                    itemStyle={{ color: 'hsl(var(--primary))' }}
+                  />
                   <Line type="monotone" dataKey="score" stroke="hsl(var(--primary))" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
                 </LineChart>
               </ResponsiveContainer>
@@ -132,7 +145,11 @@ export default function Dashboard() {
             <CardTitle className="text-lg">Recent Analysis</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {history.length === 0 ? (
+            {loading ? (
+              <div className="space-y-3">
+                {[1, 2, 3].map(i => <div key={i} className="h-16 w-full bg-white/5 animate-pulse rounded-lg" />)}
+              </div>
+            ) : history.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <p>No reports found.</p>
                 <Link href="/analyzer" className="text-primary text-sm hover:underline">Verify your first article</Link>
@@ -143,12 +160,17 @@ export default function Dashboard() {
                   <div className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/5 group-hover:border-primary/50 transition-colors">
                     <div className="min-w-0">
                       <p className="text-sm font-bold truncate pr-4">{report.inputText}</p>
-                      <p className="text-[10px] uppercase text-muted-foreground mt-1">
-                        {report.classification} • {report.createdAt?.toMillis ? new Date(report.createdAt.toMillis()).toLocaleDateString() : 'Just now'}
-                      </p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className={`text-[10px] px-1.5 rounded-sm font-bold uppercase ${getVerdictBadgeColor(report.verdict)}`}>
+                          {report.verdict}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground">
+                          {report.createdAt?.toMillis ? new Date(report.createdAt.toMillis()).toLocaleDateString() : 'Just now'}
+                        </span>
+                      </div>
                     </div>
-                    <div className={`text-xs font-bold ${report.authenticityScore > 70 ? 'text-green-500' : report.authenticityScore > 40 ? 'text-yellow-500' : 'text-red-500'}`}>
-                      {report.authenticityScore}%
+                    <div className="text-xs font-bold text-primary shrink-0">
+                      {report.confidenceScore}%
                     </div>
                   </div>
                 </Link>

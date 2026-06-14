@@ -5,14 +5,29 @@ import { useRouter } from "next/navigation";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
-import { analyzeNewsContent } from "@/lib/analyzer";
+import { analyzeNewsContent, AnalysisResult } from "@/lib/analyzer";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Search, Link as LinkIcon, FileText, Mic, AlertCircle, CheckCircle2, Loader2, Sparkles } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { 
+  Search, 
+  Link as LinkIcon, 
+  FileText, 
+  Mic, 
+  AlertCircle, 
+  CheckCircle2, 
+  Loader2, 
+  Sparkles,
+  ShieldAlert,
+  Info,
+  ChevronRight,
+  ShieldCheck,
+  AlertTriangle
+} from "lucide-react";
 
 export default function AnalyzerPage() {
   const [text, setText] = useState("");
@@ -44,6 +59,7 @@ export default function AnalyzerPage() {
       toast({ title: "Analysis Complete", description: "Your verification report is ready." });
       router.push(`/report/${reportRef.id}`);
     } catch (err) {
+      console.error("Analysis Error:", err);
       toast({ variant: "destructive", title: "Analysis Failed", description: "An error occurred during verification." });
     } finally {
       setLoading(false);
@@ -53,9 +69,9 @@ export default function AnalyzerPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-8">
       <div className="text-center">
-        <h1 className="text-3xl md:text-5xl font-bold font-headline mb-4 gradient-text">Analyze News Content</h1>
+        <h1 className="text-3xl md:text-5xl font-bold font-headline mb-4 gradient-text">TruthLens Analyzer</h1>
         <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-          Input a headline, full article, URL, or social media post for high-fidelity truth verification.
+          Verify headlines, articles, or social media posts with professional fact-checking intelligence.
         </p>
       </div>
 
@@ -89,12 +105,12 @@ export default function AnalyzerPage() {
                 {loading ? (
                   <div className="flex items-center justify-center">
                     <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                    TruthLens AI is scanning content...
+                    Deep Scanning Content...
                   </div>
                 ) : (
                   <div className="flex items-center">
                     <Sparkles className="mr-2 h-5 w-5 group-hover:animate-pulse" />
-                    Run AI Verification
+                    Start Truth Verification
                   </div>
                 )}
               </Button>
@@ -110,7 +126,7 @@ export default function AnalyzerPage() {
               />
               <Button onClick={() => handleAnalysis("url")} className="w-full h-14 text-lg font-bold" disabled={loading}>
                 {loading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Search className="mr-2 h-5 w-5" />}
-                Analyze URL
+                Analyze Source URL
               </Button>
             </TabsContent>
 
@@ -129,26 +145,26 @@ export default function AnalyzerPage() {
         <Card className="glass-card bg-green-500/5 border-green-500/10">
           <CardHeader>
             <CardTitle className="text-sm font-bold flex items-center text-green-500">
-              <CheckCircle2 className="mr-2 w-4 h-4" /> Trusted Markers
+              <ShieldCheck className="mr-2 w-4 h-4" /> Verification Standards
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground space-y-2">
-            <li>Mentions official government or news agencies (AP, Reuters).</li>
-            <li>Contains specific dates and verifiable locations.</li>
-            <li>Uses neutral, objective language without excessive adjectives.</li>
+            <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Mentions official government or news agencies (AP, Reuters).</li>
+            <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Contains specific dates and verifiable locations.</li>
+            <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Uses neutral, objective language without excessive adjectives.</li>
           </CardContent>
         </Card>
 
         <Card className="glass-card bg-red-500/5 border-red-500/10">
           <CardHeader>
             <CardTitle className="text-sm font-bold flex items-center text-red-500">
-              <AlertCircle className="mr-2 w-4 h-4" /> Risk Indicators
+              <AlertTriangle className="mr-2 w-4 h-4" /> Misinformation Signals
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground space-y-2">
-            <li>Excessive use of exclamation marks and ALL CAPS text.</li>
-            <li>Highly inflammatory or emotionally charged vocabulary.</li>
-            <li>Lack of primary sources or dead-end links.</li>
+            <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Excessive use of exclamation marks and ALL CAPS text.</li>
+            <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Highly inflammatory or emotionally charged vocabulary.</li>
+            <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Lack of primary sources or citation of "secret" information.</li>
           </CardContent>
         </Card>
       </div>

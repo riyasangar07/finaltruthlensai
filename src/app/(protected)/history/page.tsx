@@ -8,7 +8,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Search, Trash2, ExternalLink, Calendar, ShieldAlert } from "lucide-react";
+import { Search, Trash2, ExternalLink, Calendar, ShieldAlert, Loader2 } from "lucide-react";
 import Link from "next/link";
 
 export default function HistoryPage() {
@@ -27,9 +27,14 @@ export default function HistoryPage() {
         data.push({ id: doc.id, ...doc.data() });
       });
       // Client-side sort to avoid composite index error
-      setReports(data.sort((a, b) => b.createdAt?.toMillis() - a.createdAt?.toMillis()));
+      setReports(data.sort((a, b) => {
+        const timeA = a.createdAt?.toMillis?.() || 0;
+        const timeB = b.createdAt?.toMillis?.() || 0;
+        return timeB - timeA;
+      }));
     } catch (err) {
       console.error(err);
+      toast({ variant: "destructive", title: "Fetch failed", description: "Could not load history." });
     } finally {
       setLoading(false);
     }
@@ -49,12 +54,12 @@ export default function HistoryPage() {
     }
   };
 
-  const getClassificationColor = (c: string) => {
-    switch (c) {
-      case "Real": return "text-green-500 bg-green-500/10";
-      case "Fake": return "text-red-500 bg-red-500/10";
-      case "Misleading": return "text-orange-500 bg-orange-500/10";
-      default: return "text-blue-500 bg-blue-500/10";
+  const getVerdictColor = (v: string) => {
+    switch (v) {
+      case "Likely True": return "text-green-500 bg-green-500/10 border-green-500/20";
+      case "Likely Fake": return "text-red-500 bg-red-500/10 border-red-500/20";
+      case "Misleading": return "text-orange-500 bg-orange-500/10 border-orange-500/20";
+      default: return "text-blue-500 bg-blue-500/10 border-blue-500/20";
     }
   };
 
@@ -73,10 +78,9 @@ export default function HistoryPage() {
       </div>
 
       {loading ? (
-        <div className="grid gap-4">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-24 w-full bg-white/5 animate-pulse rounded-xl" />
-          ))}
+        <div className="flex flex-col items-center justify-center py-20">
+          <Loader2 className="w-10 h-10 text-primary animate-spin mb-4" />
+          <p className="text-muted-foreground">Retrieving analysis history...</p>
         </div>
       ) : reports.length === 0 ? (
         <Card className="glass-card py-20 text-center">
@@ -93,12 +97,12 @@ export default function HistoryPage() {
               <div className="flex flex-col md:flex-row items-stretch md:items-center p-6 gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center space-x-2 mb-2">
-                    <Badge variant="outline" className={getClassificationColor(report.classification)}>
-                      {report.classification}
+                    <Badge variant="outline" className={getVerdictColor(report.verdict)}>
+                      {report.verdict}
                     </Badge>
                     <span className="text-[10px] text-muted-foreground flex items-center">
                       <Calendar className="w-3 h-3 mr-1" />
-                      {new Date(report.createdAt?.toMillis()).toLocaleDateString()}
+                      {report.createdAt?.toMillis ? new Date(report.createdAt.toMillis()).toLocaleDateString() : 'Just now'}
                     </span>
                   </div>
                   <h3 className="font-bold truncate text-lg pr-4">{report.inputText}</h3>
@@ -106,9 +110,9 @@ export default function HistoryPage() {
                 
                 <div className="flex items-center justify-between md:justify-end gap-6 border-t md:border-t-0 pt-4 md:pt-0 border-white/5">
                   <div className="text-center md:text-right pr-4 border-r border-white/10">
-                    <p className="text-[10px] text-muted-foreground uppercase">Score</p>
-                    <p className={`text-xl font-bold font-headline ${report.authenticityScore > 70 ? 'text-green-500' : report.authenticityScore > 40 ? 'text-yellow-500' : 'text-red-500'}`}>
-                      {report.authenticityScore}%
+                    <p className="text-[10px] text-muted-foreground uppercase">Confidence</p>
+                    <p className="text-xl font-bold font-headline text-primary">
+                      {report.confidenceScore}%
                     </p>
                   </div>
                   <div className="flex items-center space-x-2">
