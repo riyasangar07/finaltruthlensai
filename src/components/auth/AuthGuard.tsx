@@ -30,15 +30,17 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children })
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-background space-y-4">
         <h2 className="text-xl font-headline gradient-text">Checking your session...</h2>
-        <Progress value={45} className="w-[300px]" />
+        <Progress value={45} className="w-[300px] animate-pulse" />
       </div>
     );
   }
 
   const isPublicRoute = publicRoutes.includes(pathname);
   
-  // Prevent flashing content
+  // Prevent flashing protected content to unauthenticated users
   if (!user && !isPublicRoute) return null;
+  
+  // Prevent flashing auth pages to already authenticated users
   if (user && (pathname === "/login" || pathname === "/signup" || pathname === "/forgot-password" || pathname === "/register")) return null;
 
   return <>{children}</>;

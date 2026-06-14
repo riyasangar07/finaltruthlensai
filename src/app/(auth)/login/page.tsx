@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithRedirect, getRedirectResult } from "firebase/auth";
+import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { ShieldCheck, Mail, Lock, Chrome } from "lucide-react";
+import { ShieldCheck, Mail, Lock, Chrome, Loader2 } from "lucide-react";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 
 export default function LoginPage() {
@@ -20,57 +20,6 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
-
-  useEffect(() => {
-    const handleRedirect = async () => {
-      try {
-        const result = await getRedirectResult(auth);
-
-        if (!result || !result.user) {
-          return;
-        }
-
-        setLoading(true);
-        const user = result.user;
-        console.log("Google redirect success:", user.uid);
-
-        const userRef = doc(db, "users", user.uid);
-        const userSnap = await getDoc(userRef);
-
-        if (!userSnap.exists()) {
-          await setDoc(userRef, {
-            uid: user.uid,
-            fullName: user.displayName || "TruthLens User",
-            email: user.email || "",
-            photoURL: user.photoURL || "",
-            authProvider: "google",
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await updateDoc(userRef, {
-            updatedAt: serverTimestamp(),
-          });
-        }
-
-        console.log("Redirecting to dashboard");
-        router.replace("/dashboard");
-      } catch (error: any) {
-        console.error("Google redirect result error:", error);
-        if (error.code !== "auth/popup-closed-by-user" && error.code !== "auth/cancelled-popup-request") {
-          toast({
-            variant: "destructive",
-            title: "Google login failed",
-            description: getAuthErrorMessage(error.code),
-          });
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    handleRedirect();
-  }, [router, toast]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,15 +46,47 @@ export default function LoginPage() {
       provider.setCustomParameters({
         prompt: "select_account",
       });
-      await signInWithRedirect(auth, provider);
+      
+      const result = await signInWithPopup(auth, provider);
+      const user = result.user;
+
+      if (!user) throw new Error("No Google user returned");
+
+      console.log("Google login success:", user.uid);
+
+      // Sync profile to Firestore
+      const userRef = doc(db, "users", user.uid);
+      const userSnap = await getDoc(userRef);
+
+      if (!userSnap.exists()) {
+        await setDoc(userRef, {
+          uid: user.uid,
+          fullName: user.displayName || "TruthLens User",
+          email: user.email || "",
+          photoURL: user.photoURL || "",
+          authProvider: "google",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(userRef, {
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      toast({ title: "Google login successful!", description: "Redirecting to dashboard..." });
+      router.replace("/dashboard");
     } catch (error: any) {
-      console.error("Google redirect start error:", error);
+      console.error("Google login error:", error);
+      if (error.code !== "auth/popup-closed-by-user") {
+        toast({
+          variant: "destructive",
+          title: "Google login failed",
+          description: getAuthErrorMessage(error.code),
+        });
+      }
+    } finally {
       setLoading(false);
-      toast({
-        variant: "destructive",
-        title: "Google login failed",
-        description: "Could not initiate Google authentication. Please try again.",
-      });
     }
   };
 
@@ -163,7 +144,7 @@ export default function LoginPage() {
               </div>
             </div>
             <Button type="submit" className="w-full h-11 font-bold" disabled={loading}>
-              {loading ? "Signing in..." : "Sign In"}
+              {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Sign In"}
             </Button>
           </form>
 
@@ -173,8 +154,14 @@ export default function LoginPage() {
             <div className="flex-grow border-t border-white/10"></div>
           </div>
 
-          <Button variant="outline" className="w-full h-11 border-white/10 bg-white/5 hover:bg-white/10" onClick={handleGoogleLogin} disabled={loading}>
-            <Chrome className="mr-2 h-4 w-4" /> {loading ? "Connecting..." : "Google"}
+          <Button 
+            variant="outline" 
+            className="w-full h-11 border-white/10 bg-white/5 hover:bg-white/10" 
+            onClick={handleGoogleLogin} 
+            disabled={loading}
+          >
+            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Chrome className="mr-2 h-4 w-4" />}
+            Google
           </Button>
         </CardContent>
         <CardFooter className="flex flex-col space-y-2">
