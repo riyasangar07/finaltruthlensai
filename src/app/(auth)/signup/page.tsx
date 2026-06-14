@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createUserWithEmailAndPassword, updateProfile, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, GoogleAuthProvider, signInWithRedirect, getRedirectResult } from "firebase/auth";
 import { doc, setDoc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,56 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
+
+  useEffect(() => {
+    const handleRedirectResult = async () => {
+      try {
+        const result = await getRedirectResult(auth);
+
+        if (!result || !result.user) {
+          return;
+        }
+
+        const user = result.user;
+        setLoading(true);
+
+        console.log("Google redirect success:", user.uid);
+
+        const userRef = doc(db, "users", user.uid);
+        const userSnap = await getDoc(userRef);
+
+        if (!userSnap.exists()) {
+          await setDoc(userRef, {
+            uid: user.uid,
+            fullName: user.displayName || "TruthLens User",
+            email: user.email || "",
+            photoURL: user.photoURL || "",
+            authProvider: "google",
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await updateDoc(userRef, {
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        toast({ title: "Welcome!", description: "Google account connected." });
+        router.replace("/dashboard");
+      } catch (error: any) {
+        console.error("Google redirect result error:", error);
+        toast({
+          title: "Google login failed",
+          description: error?.message || "Could not complete Google login.",
+          variant: "destructive",
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    handleRedirectResult();
+  }, [router, toast]);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,47 +111,15 @@ export default function SignupPage() {
       provider.setCustomParameters({
         prompt: "select_account",
       });
-
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-
-      if (!user) throw new Error("No Google user returned");
-
-      console.log("Google signup success:", user.uid);
-
-      // Sync profile to Firestore
-      const userRef = doc(db, "users", user.uid);
-      const userSnap = await getDoc(userRef);
-
-      if (!userSnap.exists()) {
-        await setDoc(userRef, {
-          uid: user.uid,
-          fullName: user.displayName || "TruthLens User",
-          email: user.email || "",
-          photoURL: user.photoURL || "",
-          authProvider: "google",
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await updateDoc(userRef, {
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      toast({ title: "Welcome!", description: "Google account connected." });
-      router.replace("/dashboard");
+      await signInWithRedirect(auth, provider);
     } catch (error: any) {
-      console.error("Google signup error:", error);
-      if (error.code !== "auth/popup-closed-by-user") {
-        toast({
-          variant: "destructive",
-          title: "Google signup failed",
-          description: getAuthErrorMessage(error.code),
-        });
-      }
-    } finally {
+      console.error("Google redirect start error:", error);
       setLoading(false);
+      toast({
+        title: "Google signup failed",
+        description: "Unable to start Google signup. Please try again.",
+        variant: "destructive",
+      });
     }
   };
 

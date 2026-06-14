@@ -26,7 +26,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Enable local persistence for authentication
     const setupAuth = async () => {
       try {
         await setPersistence(auth, browserLocalPersistence);
@@ -35,54 +34,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-        setLoading(true);
-        console.log("Auth state change - User ID:", currentUser?.uid);
+        // Only trigger loading for state changes if we aren't already handling a redirect
+        if (!currentUser) {
+          setUser(null);
+          setUserProfile(null);
+          setLoading(false);
+          return;
+        }
 
         try {
-          if (currentUser) {
-            setUser(currentUser);
+          setUser(currentUser);
 
-            const userRef = doc(db, "users", currentUser.uid);
-            const userSnap = await getDoc(userRef);
+          const userRef = doc(db, "users", currentUser.uid);
+          const userSnap = await getDoc(userRef);
 
-            let profileData;
+          let profileData;
 
-            if (userSnap.exists()) {
-              profileData = userSnap.data();
-              // Update timestamp
-              try {
-                await updateDoc(userRef, { updatedAt: serverTimestamp() });
-              } catch (e) {
-                console.warn("Could not update updatedAt timestamp", e);
-              }
-            } else {
-              profileData = {
-                uid: currentUser.uid,
-                fullName: currentUser.displayName || "TruthLens User",
-                email: currentUser.email || "",
-                photoURL: currentUser.photoURL || "",
-                authProvider: currentUser.providerData?.[0]?.providerId === "google.com" ? "google" : "password",
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              };
-
-              try {
-                await setDoc(userRef, profileData);
-              } catch (e) {
-                console.error("Firestore user profile creation failed:", e);
-                // We still let them proceed as they are authenticated in Firebase Auth
-              }
+          if (userSnap.exists()) {
+            profileData = userSnap.data();
+            try {
+              await updateDoc(userRef, { updatedAt: serverTimestamp() });
+            } catch (e) {
+              console.warn("Could not update updatedAt timestamp", e);
             }
-            setUserProfile(profileData);
           } else {
-            setUser(null);
-            setUserProfile(null);
+            profileData = {
+              uid: currentUser.uid,
+              fullName: currentUser.displayName || "TruthLens User",
+              email: currentUser.email || "",
+              photoURL: currentUser.photoURL || "",
+              authProvider: currentUser.providerData?.[0]?.providerId === "google.com" ? "google" : "password",
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            };
+
+            try {
+              await setDoc(userRef, profileData);
+            } catch (e) {
+              console.error("Firestore user profile sync failed:", e);
+            }
           }
+          setUserProfile(profileData);
         } catch (error) {
-          console.error("AuthContext profile error:", error);
-          if (currentUser) {
-            setUser(currentUser); // Keep user object even if profile fetch fails
-          }
+          console.error("AuthContext profile sync error:", error);
         } finally {
           setLoading(false);
         }
