@@ -36,7 +36,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <SidebarMenu>
                 {menuItems.map((item) => (
                   <SidebarMenuItem key={item.href}>
-                    <Link href={item.href} passHref legacyBehavior>
+                    <Link href={item.href}>
                       <SidebarMenuButton 
                         isActive={pathname === item.href}
                         tooltip={item.label}
@@ -53,7 +53,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <SidebarFooter className="p-2 border-t border-white/5">
               <SidebarMenu>
                 <SidebarMenuItem>
-                  <Link href="/profile" passHref legacyBehavior>
+                  <Link href="/profile">
                     <SidebarMenuButton isActive={pathname === "/profile"} tooltip="Profile" className="text-muted-foreground hover:text-foreground">
                       <User />
                       <span className="truncate">{user?.displayName || "Profile"}</span>
