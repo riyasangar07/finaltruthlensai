@@ -14,15 +14,15 @@ export const getAuthErrorMessage = (code: string): string => {
     case "auth/invalid-credential":
       return "Invalid login credentials. Please check your email and password.";
     case "auth/popup-blocked":
-      return "The login popup was blocked by your browser. Please allow popups for this site.";
+      return "The login popup was blocked by your browser. Please allow popups or use the redirect fallback.";
     case "auth/popup-closed-by-user":
-      return "The login popup was closed before completing the authentication.";
+      return "The login popup was closed before completing authentication. We're redirecting you to sign in instead.";
     case "auth/unauthorized-domain":
-      return "This domain is not authorized for Firebase Authentication.";
+      return "This domain is not authorized for Firebase Authentication. Please check your Firebase console settings.";
     case "auth/operation-not-allowed":
-      return "This authentication operation is not allowed. Please contact support.";
-    case "auth/weak-password":
-      return "The password is too weak. Please use at least 6 characters.";
+      return "This authentication operation is not allowed. Please ensure Google sign-in is enabled in Firebase.";
+    case "auth/cancelled-popup-request":
+      return "A previous login attempt is still pending. Please wait or refresh.";
     case "auth/network-request-failed":
       return "Network error. Please check your internet connection.";
     default:

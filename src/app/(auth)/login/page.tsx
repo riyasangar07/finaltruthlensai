@@ -44,8 +44,9 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await loginWithGoogle();
-      toast({ title: "Welcome!", description: "Successfully logged in with Google." });
-      router.push("/dashboard");
+      // If loginWithGoogle doesn't trigger a redirect, we push to dashboard
+      // If it DOES trigger a redirect, the page reloads and AuthGuard handles it
+      toast({ title: "Connecting...", description: "Authenticating with Google." });
     } catch (error: any) {
       toast({
         variant: "destructive",

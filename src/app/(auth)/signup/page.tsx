@@ -60,8 +60,7 @@ export default function SignupPage() {
     setLoading(true);
     try {
       await loginWithGoogle();
-      toast({ title: "Account linked!", description: "Successfully signed up with Google." });
-      router.push("/dashboard");
+      toast({ title: "Connecting...", description: "Authenticating with Google." });
     } catch (error: any) {
       toast({
         variant: "destructive",
