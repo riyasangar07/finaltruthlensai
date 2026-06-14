@@ -4,34 +4,41 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { GraduationCap, PlayCircle, BookOpen, Award, CheckCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 export default function LearningPage() {
+  const router = useRouter();
+
   const courses = [
     { 
+      id: "fake-news-basics",
       title: "Understanding Fake News", 
       level: "Beginner", 
-      modules: 4, 
+      modulesCount: 4, 
       progress: 100,
       description: "Learn the fundamentals of misinformation and how it impacts society."
     },
     { 
+      id: "media-literacy-mastery",
       title: "Media Literacy Mastery", 
       level: "Intermediate", 
-      modules: 6, 
+      modulesCount: 6, 
       progress: 45,
       description: "Advanced techniques for critical thinking and analytical news consumption."
     },
     { 
+      id: "fact-checking-techniques",
       title: "Fact Checking Techniques", 
       level: "Advanced", 
-      modules: 8, 
+      modulesCount: 8, 
       progress: 0,
       description: "Professional tools and methodologies used by top verification agencies."
     },
     { 
+      id: "ai-misinformation-detection",
       title: "AI Misinformation Detection", 
       level: "Expert", 
-      modules: 5, 
+      modulesCount: 5, 
       progress: 0,
       description: "Deep dive into identifying deepfakes and AI-generated deceptive content."
     },
@@ -76,9 +83,14 @@ export default function LearningPage() {
               </div>
               <div className="flex items-center justify-between pt-4 border-t border-white/5">
                 <div className="flex items-center space-x-4 text-xs text-muted-foreground">
-                  <span className="flex items-center"><BookOpen className="w-3 h-3 mr-1" /> {course.modules} Modules</span>
+                  <span className="flex items-center"><BookOpen className="w-3 h-3 mr-1" /> {course.modulesCount} Modules</span>
                 </div>
-                <Button size="sm" variant={course.progress > 0 ? "outline" : "default"} className="text-xs h-9">
+                <Button 
+                  size="sm" 
+                  variant={course.progress > 0 && course.progress < 100 ? "outline" : "default"} 
+                  className="text-xs h-9"
+                  onClick={() => router.push(`/learning/${course.id}`)}
+                >
                   <PlayCircle className="mr-2 h-4 w-4" /> {course.progress === 100 ? "Review" : course.progress > 0 ? "Resume" : "Start Learning"}
                 </Button>
               </div>
