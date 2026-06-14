@@ -1,16 +1,15 @@
 "use client";
 
 import { useEffect, useState, use } from "react";
-import { doc, getDoc, updateDoc, arrayUnion, arrayRemove } from "firebase/firestore";
+import { doc, getDoc, setDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
-import { ShieldCheck, FileDown, Bookmark, Share2, AlertTriangle, CheckCircle2, Scale, BarChart3, Info } from "lucide-react";
-import { PieChart, Pie, Cell, ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from "recharts";
+import { ShieldCheck, FileDown, Bookmark, Share2, Scale, Info, Loader2 } from "lucide-react";
+import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 
 export default function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -19,6 +18,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
   const [report, setReport] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isBookmarked, setIsBookmarked] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
     const fetchReport = async () => {
@@ -27,45 +27,69 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
         const snapshot = await getDoc(docRef);
         if (snapshot.exists()) {
           setReport(snapshot.data());
-          // Check if bookmarked in user doc or bookmarks collection
-          // For simplicity, we check if report id is in a bookmarks collection
+          
+          // Check if bookmarked
           const bookmarkRef = doc(db, "bookmarks", `${user?.uid}_${id}`);
           const bSnapshot = await getDoc(bookmarkRef);
           setIsBookmarked(bSnapshot.exists());
         }
       } catch (err) {
-        console.error(err);
+        console.error("Fetch report error:", err);
       } finally {
         setLoading(false);
       }
     };
-    if (user) fetchReport();
+    if (user && id) fetchReport();
   }, [id, user]);
 
   const handleExportPDF = () => {
-    // Basic implementation using browser print for stability, 
-    // as html2canvas/jsPDF can be heavy and buggy in Next SSR environments
     window.print();
   };
 
   const toggleBookmark = async () => {
+    if (!user || !report) return;
+    setActionLoading(true);
     try {
-      const bookmarkRef = doc(db, "bookmarks", `${user?.uid}_${id}`);
+      const bookmarkRef = doc(db, "bookmarks", `${user.uid}_${id}`);
       if (isBookmarked) {
-        // remove
+        await deleteDoc(bookmarkRef);
         toast({ title: "Bookmark removed" });
       } else {
-        // add
+        await setDoc(bookmarkRef, {
+          userId: user.uid,
+          reportId: id,
+          inputText: report.inputText,
+          classification: report.classification,
+          authenticityScore: report.authenticityScore,
+          createdAt: serverTimestamp(),
+        });
         toast({ title: "Report bookmarked" });
       }
       setIsBookmarked(!isBookmarked);
     } catch (err) {
-      toast({ variant: "destructive", title: "Action failed" });
+      console.error("Toggle bookmark error:", err);
+      toast({ variant: "destructive", title: "Action failed", description: "Could not update bookmark." });
+    } finally {
+      setActionLoading(false);
     }
   };
 
-  if (loading) return <div className="text-center py-20">Loading Intelligence Report...</div>;
-  if (!report) return <div className="text-center py-20">Report not found.</div>;
+  if (loading) return (
+    <div className="flex flex-col items-center justify-center py-20 min-h-[60vh]">
+      <Loader2 className="w-10 h-10 text-primary animate-spin mb-4" />
+      <p className="text-muted-foreground">Loading Intelligence Report...</p>
+    </div>
+  );
+
+  if (!report) return (
+    <div className="text-center py-20">
+      <h2 className="text-2xl font-bold font-headline mb-4">Report Not Found</h2>
+      <p className="text-muted-foreground mb-8">The verification report you are looking for does not exist or has been deleted.</p>
+      <Link href="/history">
+        <Button>Return to History</Button>
+      </Link>
+    </div>
+  );
 
   const scoreData = [
     { name: "Authenticity", value: report.authenticityScore },
@@ -90,8 +114,15 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
           <p className="text-xs text-muted-foreground uppercase tracking-widest mt-1">ID: {id}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={toggleBookmark} className={isBookmarked ? "text-primary border-primary" : ""}>
-            <Bookmark className={`mr-2 h-4 w-4 ${isBookmarked ? 'fill-current' : ''}`} /> {isBookmarked ? 'Saved' : 'Save'}
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={toggleBookmark} 
+            disabled={actionLoading}
+            className={isBookmarked ? "text-primary border-primary bg-primary/10" : ""}
+          >
+            {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bookmark className={`mr-2 h-4 w-4 ${isBookmarked ? 'fill-current' : ''}`} />}
+            {isBookmarked ? 'Saved' : 'Save'}
           </Button>
           <Button variant="outline" size="sm" onClick={() => navigator.share?.({ title: 'TruthLens Report', url: window.location.href })}>
             <Share2 className="mr-2 h-4 w-4" /> Share
@@ -103,7 +134,6 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
       </div>
 
       <div className="grid md:grid-cols-3 gap-8">
-        {/* Core Metrics */}
         <div className="md:col-span-2 space-y-8">
           <Card className="glass-card overflow-hidden">
             <div className={`h-2 w-full ${report.riskLevel === 'High' ? 'bg-red-500' : report.riskLevel === 'Medium' ? 'bg-yellow-500' : 'bg-green-500'}`} />
@@ -186,7 +216,6 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
           </Card>
         </div>
 
-        {/* Side Panel: Flags & Markers */}
         <div className="space-y-6">
           <Card className="glass-card">
             <CardHeader className="pb-4">
@@ -238,7 +267,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
           <div className="p-4 rounded-xl bg-primary/5 border border-primary/10 text-center">
             <p className="text-[10px] uppercase text-muted-foreground mb-1">Analysis Date</p>
             <p className="text-sm font-bold font-headline">
-              {new Date(report.createdAt?.toMillis()).toLocaleString()}
+              {report.createdAt?.toMillis ? new Date(report.createdAt.toMillis()).toLocaleString() : 'Just now'}
             </p>
           </div>
         </div>
