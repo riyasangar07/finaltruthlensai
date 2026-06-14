@@ -4,8 +4,6 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { 
   onAuthStateChanged, 
   User, 
-  GoogleAuthProvider, 
-  signInWithPopup, 
   signOut 
 } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp, updateDoc } from "firebase/firestore";
@@ -13,8 +11,8 @@ import { auth, db } from "@/lib/firebase";
 
 interface AuthContextType {
   user: User | null;
+  userProfile: any | null;
   loading: boolean;
-  loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -22,6 +20,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Helper to sync user to Firestore
@@ -31,19 +30,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const userDoc = await getDoc(userDocRef);
 
       if (!userDoc.exists()) {
-        await setDoc(userDocRef, {
+        const profileData = {
           uid: currentUser.uid,
           fullName: currentUser.displayName || "TruthLens User",
           email: currentUser.email || "",
           photoURL: currentUser.photoURL || "",
-          authProvider: "google",
+          authProvider: currentUser.providerData[0]?.providerId === 'google.com' ? 'google' : 'password',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        await setDoc(userDocRef, profileData);
+        setUserProfile(profileData);
       } else {
         await updateDoc(userDocRef, {
           updatedAt: serverTimestamp(),
         });
+        setUserProfile(userDoc.data());
       }
     } catch (error) {
       console.error("Error syncing user to Firestore:", error);
@@ -54,9 +56,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       console.log("Auth state user:", currentUser?.uid);
-      setUser(currentUser);
       if (currentUser) {
+        setUser(currentUser);
         await syncUserToFirestore(currentUser);
+      } else {
+        setUser(null);
+        setUserProfile(null);
       }
       setLoading(false);
     });
@@ -64,29 +69,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
-  const loginWithGoogle = async () => {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    
-    try {
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-      if (user) {
-        console.log("Google login success:", user.uid);
-        await syncUserToFirestore(user);
-      }
-    } catch (error: any) {
-      console.error("Google login error:", error);
-      throw error;
-    }
-  };
-
   const logout = async () => {
     await signOut(auth);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, loginWithGoogle, logout }}>
+    <AuthContext.Provider value={{ user, userProfile, loading, logout }}>
       {children}
     </AuthContext.Provider>
   );

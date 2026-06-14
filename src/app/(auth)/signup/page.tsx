@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createUserWithEmailAndPassword, updateProfile, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, GoogleAuthProvider, signInWithRedirect, getRedirectResult } from "firebase/auth";
 import { doc, setDoc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,57 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
+
+  useEffect(() => {
+    const handleRedirect = async () => {
+      try {
+        const result = await getRedirectResult(auth);
+
+        if (!result || !result.user) {
+          return;
+        }
+
+        setLoading(true);
+        const user = result.user;
+        console.log("Google redirect success:", user.uid);
+
+        const userRef = doc(db, "users", user.uid);
+        const userSnap = await getDoc(userRef);
+
+        if (!userSnap.exists()) {
+          await setDoc(userRef, {
+            uid: user.uid,
+            fullName: user.displayName || "TruthLens User",
+            email: user.email || "",
+            photoURL: user.photoURL || "",
+            authProvider: "google",
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await updateDoc(userRef, {
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        console.log("Redirecting to dashboard");
+        router.replace("/dashboard");
+      } catch (error: any) {
+        console.error("Google redirect result error:", error);
+        if (error.code !== "auth/popup-closed-by-user" && error.code !== "auth/cancelled-popup-request") {
+          toast({
+            variant: "destructive",
+            title: "Google signup failed",
+            description: getAuthErrorMessage(error.code),
+          });
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    handleRedirect();
+  }, [router, toast]);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,48 +106,21 @@ export default function SignupPage() {
   };
 
   const handleGoogleSignup = async () => {
-    setLoading(true);
     try {
+      setLoading(true);
       const provider = new GoogleAuthProvider();
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-
-      if (!user) throw new Error("Google login failed");
-
-      console.log("Google login success:", user.uid);
-
-      const userRef = doc(db, "users", user.uid);
-      const userSnap = await getDoc(userRef);
-
-      if (!userSnap.exists()) {
-        await setDoc(userRef, {
-          uid: user.uid,
-          fullName: user.displayName || "TruthLens User",
-          email: user.email || "",
-          photoURL: user.photoURL || "",
-          authProvider: "google",
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await updateDoc(userRef, {
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      console.log("Redirecting to dashboard");
-      toast({ title: "Welcome!", description: "Authenticated with Google." });
-      router.replace("/dashboard");
+      provider.setCustomParameters({
+        prompt: "select_account",
+      });
+      await signInWithRedirect(auth, provider);
     } catch (error: any) {
-      if (error.code !== "auth/popup-closed-by-user") {
-        toast({
-          variant: "destructive",
-          title: "Google signup failed",
-          description: getAuthErrorMessage(error.code),
-        });
-      }
-    } finally {
+      console.error("Google redirect start error:", error);
       setLoading(false);
+      toast({
+        variant: "destructive",
+        title: "Google login failed",
+        description: "Could not initiate Google authentication. Please try again.",
+      });
     }
   };
 
@@ -174,7 +198,7 @@ export default function SignupPage() {
           </div>
 
           <Button variant="outline" className="w-full h-11 border-white/10 bg-white/5 hover:bg-white/10" onClick={handleGoogleSignup} disabled={loading}>
-            <Chrome className="mr-2 h-4 w-4" /> Google
+            <Chrome className="mr-2 h-4 w-4" /> {loading ? "Connecting..." : "Google"}
           </Button>
         </CardContent>
         <CardFooter className="flex flex-col space-y-2">
