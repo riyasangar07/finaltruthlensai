@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { ShieldCheck, Mail, Lock, User, Chrome, Loader2 } from "lucide-react";
+import { ShieldCheck, Mail, Lock, User, Chrome, Loader2, AlertCircle } from "lucide-react";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 
 export default function SignupPage() {
@@ -105,6 +105,9 @@ export default function SignupPage() {
   };
 
   const handleGoogleSignup = async () => {
+    // Temporarily disabled per user request
+    return;
+    /*
     try {
       setLoading(true);
       const provider = new GoogleAuthProvider();
@@ -121,6 +124,7 @@ export default function SignupPage() {
         variant: "destructive",
       });
     }
+    */
   };
 
   return (
@@ -196,15 +200,23 @@ export default function SignupPage() {
             <div className="flex-grow border-t border-white/10"></div>
           </div>
 
-          <Button 
-            variant="outline" 
-            className="w-full h-11 border-white/10 bg-white/5 hover:bg-white/10" 
-            onClick={handleGoogleSignup} 
-            disabled={loading}
-          >
-            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Chrome className="mr-2 h-4 w-4" />}
-            Google
-          </Button>
+          <div className="space-y-3">
+            <Button 
+              variant="outline" 
+              className="w-full h-11 border-white/10 bg-white/5 opacity-50 cursor-not-allowed" 
+              onClick={handleGoogleSignup} 
+              disabled={true}
+            >
+              <Chrome className="mr-2 h-4 w-4" />
+              Google
+            </Button>
+            <div className="flex items-start gap-2 p-3 rounded-lg bg-primary/5 border border-primary/10">
+              <AlertCircle className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+              <p className="text-[10px] text-muted-foreground leading-tight">
+                Google login will be available after deployment. Please use email/password login for now.
+              </p>
+            </div>
+          </div>
         </CardContent>
         <CardFooter className="flex flex-col space-y-2">
           <p className="text-center text-sm text-muted-foreground">
