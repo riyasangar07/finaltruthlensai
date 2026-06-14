@@ -14,9 +14,13 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children })
 
   useEffect(() => {
     if (!loading) {
-      if (!user && !publicRoutes.includes(pathname)) {
+      const isPublicRoute = publicRoutes.includes(pathname);
+      
+      if (!user && !isPublicRoute) {
+        // Redirect unauthorized access to login
         router.replace("/login");
-      } else if (user && (pathname === "/login" || pathname === "/signup")) {
+      } else if (user && (pathname === "/login" || pathname === "/signup" || pathname === "/forgot-password")) {
+        // Redirect logged-in users away from auth pages to dashboard
         router.replace("/dashboard");
       }
     }
@@ -31,10 +35,11 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children })
     );
   }
 
-  // If loading is done, determine if we show children
   const isPublicRoute = publicRoutes.includes(pathname);
+  
+  // Guard logic for rendering
   if (!user && !isPublicRoute) return null;
-  if (user && (pathname === "/login" || pathname === "/signup")) return null;
+  if (user && (pathname === "/login" || pathname === "/signup" || pathname === "/forgot-password")) return null;
 
   return <>{children}</>;
 };

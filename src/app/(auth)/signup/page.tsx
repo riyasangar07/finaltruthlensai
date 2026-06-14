@@ -9,10 +9,11 @@ import { auth, db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/card";
 import { useToast } from "@/hooks/use-toast";
 import { ShieldCheck, Mail, Lock, User, Chrome } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { getAuthErrorMessage } from "@/lib/auth-errors";
 
 export default function SignupPage() {
   const [fullName, setFullName] = useState("");
@@ -56,6 +57,7 @@ export default function SignupPage() {
   };
 
   const handleGoogleSignup = async () => {
+    setLoading(true);
     try {
       await loginWithGoogle();
       toast({ title: "Account linked!", description: "Successfully signed up with Google." });
@@ -66,15 +68,8 @@ export default function SignupPage() {
         title: "Google signup failed",
         description: getAuthErrorMessage(error.code),
       });
-    }
-  };
-
-  const getAuthErrorMessage = (code: string) => {
-    switch (code) {
-      case "auth/email-already-in-use": return "This email is already registered.";
-      case "auth/invalid-email": return "Invalid email address.";
-      case "auth/weak-password": return "Password is too weak. Use at least 6 characters.";
-      default: return "An error occurred during signup.";
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -151,7 +146,7 @@ export default function SignupPage() {
             <div className="flex-grow border-t border-white/10"></div>
           </div>
 
-          <Button variant="outline" className="w-full h-11 border-white/10 bg-white/5 hover:bg-white/10" onClick={handleGoogleSignup}>
+          <Button variant="outline" className="w-full h-11 border-white/10 bg-white/5 hover:bg-white/10" onClick={handleGoogleSignup} disabled={loading}>
             <Chrome className="mr-2 h-4 w-4" /> Google
           </Button>
         </CardContent>

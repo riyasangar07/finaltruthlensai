@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { collection, query, where, getDocs, limit } from "firebase/firestore";
+import { collection, query, where, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, CardContent } from "@/card";
 import { ShieldAlert, FileText, Bookmark, Scale, TrendingUp, Search } from "lucide-react";
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, BarChart, Bar, Cell } from "recharts";
+import { LineChart, Line, XAxis, YAxis, ResponsiveContainer } from "recharts";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
@@ -38,12 +37,16 @@ export default function Dashboard() {
         });
 
         // Client-side sort to avoid index creation requirements
-        const sortedHistory = reports.sort((a, b) => b.createdAt?.toMillis() - a.createdAt?.toMillis()).slice(0, 5);
+        const sortedHistory = reports.sort((a, b) => {
+          const timeA = a.createdAt?.toMillis?.() || 0;
+          const timeB = b.createdAt?.toMillis?.() || 0;
+          return timeB - timeA;
+        }).slice(0, 5);
 
         setStats({
           total: snapshot.size,
           fake: fakeCount,
-          saved: reports.length, // simplify for demo
+          saved: reports.length,
           avgScore: snapshot.size > 0 ? Math.round(totalScore / snapshot.size) : 0
         });
         setHistory(sortedHistory);
@@ -141,7 +144,7 @@ export default function Dashboard() {
                     <div className="min-w-0">
                       <p className="text-sm font-bold truncate pr-4">{report.inputText}</p>
                       <p className="text-[10px] uppercase text-muted-foreground mt-1">
-                        {report.classification} • {new Date(report.createdAt?.toMillis()).toLocaleDateString()}
+                        {report.classification} • {report.createdAt?.toMillis ? new Date(report.createdAt.toMillis()).toLocaleDateString() : 'Just now'}
                       </p>
                     </div>
                     <div className={`text-xs font-bold ${report.authenticityScore > 70 ? 'text-green-500' : report.authenticityScore > 40 ? 'text-yellow-500' : 'text-red-500'}`}>

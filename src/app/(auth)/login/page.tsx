@@ -9,9 +9,10 @@ import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/card";
 import { useToast } from "@/hooks/use-toast";
 import { ShieldCheck, Mail, Lock, Chrome } from "lucide-react";
+import { getAuthErrorMessage } from "@/lib/auth-errors";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -40,6 +41,7 @@ export default function LoginPage() {
   };
 
   const handleGoogleLogin = async () => {
+    setLoading(true);
     try {
       await loginWithGoogle();
       toast({ title: "Welcome!", description: "Successfully logged in with Google." });
@@ -50,16 +52,8 @@ export default function LoginPage() {
         title: "Google login failed",
         description: getAuthErrorMessage(error.code),
       });
-    }
-  };
-
-  const getAuthErrorMessage = (code: string) => {
-    switch (code) {
-      case "auth/invalid-email": return "Invalid email address format.";
-      case "auth/user-not-found": return "No account found with this email.";
-      case "auth/wrong-password": return "Incorrect password.";
-      case "auth/invalid-credential": return "Invalid login credentials.";
-      default: return "An unexpected error occurred. Please try again.";
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -127,7 +121,7 @@ export default function LoginPage() {
             <div className="flex-grow border-t border-white/10"></div>
           </div>
 
-          <Button variant="outline" className="w-full h-11 border-white/10 bg-white/5 hover:bg-white/10" onClick={handleGoogleLogin}>
+          <Button variant="outline" className="w-full h-11 border-white/10 bg-white/5 hover:bg-white/10" onClick={handleGoogleLogin} disabled={loading}>
             <Chrome className="mr-2 h-4 w-4" /> Google
           </Button>
         </CardContent>

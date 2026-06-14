@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { onAuthStateChanged, User, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
-import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 
 interface AuthContextType {
@@ -26,13 +26,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const userDoc = await getDoc(userDocRef);
 
         if (!userDoc.exists()) {
+          // Create new user document if it doesn't exist (e.g., first Google login)
           await setDoc(userDocRef, {
             uid: currentUser.uid,
-            fullName: currentUser.displayName,
+            fullName: currentUser.displayName || "User",
             email: currentUser.email,
-            photoURL: currentUser.photoURL,
-            authProvider: currentUser.providerData[0]?.providerId || "unknown",
+            photoURL: currentUser.photoURL || null,
+            authProvider: currentUser.providerData[0]?.providerId || "google",
             createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          // Update last seen
+          await updateDoc(userDocRef, {
             updatedAt: serverTimestamp(),
           });
         }
