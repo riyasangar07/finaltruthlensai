@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +19,6 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const { loginWithGoogle } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
 
@@ -28,7 +28,7 @@ export default function LoginPage() {
     try {
       await signInWithEmailAndPassword(auth, email, password);
       toast({ title: "Welcome back!", description: "Successfully logged in." });
-      router.push("/dashboard");
+      router.replace("/dashboard");
     } catch (error: any) {
       toast({
         variant: "destructive",
@@ -43,16 +43,44 @@ export default function LoginPage() {
   const handleGoogleLogin = async () => {
     setLoading(true);
     try {
-      await loginWithGoogle();
-      // If loginWithGoogle doesn't trigger a redirect, we push to dashboard
-      // If it DOES trigger a redirect, the page reloads and AuthGuard handles it
-      toast({ title: "Connecting...", description: "Authenticating with Google." });
+      const provider = new GoogleAuthProvider();
+      const result = await signInWithPopup(auth, provider);
+      const user = result.user;
+
+      if (!user) throw new Error("Google login failed");
+
+      console.log("Google login success:", user.uid);
+
+      const userRef = doc(db, "users", user.uid);
+      const userSnap = await getDoc(userRef);
+
+      if (!userSnap.exists()) {
+        await setDoc(userRef, {
+          uid: user.uid,
+          fullName: user.displayName || "TruthLens User",
+          email: user.email || "",
+          photoURL: user.photoURL || "",
+          authProvider: "google",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(userRef, {
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      console.log("Redirecting to dashboard");
+      toast({ title: "Welcome!", description: "Authenticated with Google." });
+      router.replace("/dashboard");
     } catch (error: any) {
-      toast({
-        variant: "destructive",
-        title: "Google login failed",
-        description: getAuthErrorMessage(error.code),
-      });
+      if (error.code !== "auth/popup-closed-by-user") {
+        toast({
+          variant: "destructive",
+          title: "Google login failed",
+          description: getAuthErrorMessage(error.code),
+        });
+      }
     } finally {
       setLoading(false);
     }

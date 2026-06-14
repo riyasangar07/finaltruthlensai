@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { createUserWithEmailAndPassword, updateProfile, GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { doc, setDoc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,6 @@ import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { ShieldCheck, Mail, Lock, User, Chrome } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 
 export default function SignupPage() {
@@ -22,7 +21,6 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
-  const { loginWithGoogle } = useAuth();
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,7 +42,7 @@ export default function SignupPage() {
       });
 
       toast({ title: "Account created!", description: "Welcome to TruthLens AI." });
-      router.push("/dashboard");
+      router.replace("/dashboard");
     } catch (error: any) {
       toast({
         variant: "destructive",
@@ -59,14 +57,44 @@ export default function SignupPage() {
   const handleGoogleSignup = async () => {
     setLoading(true);
     try {
-      await loginWithGoogle();
-      toast({ title: "Connecting...", description: "Authenticating with Google." });
+      const provider = new GoogleAuthProvider();
+      const result = await signInWithPopup(auth, provider);
+      const user = result.user;
+
+      if (!user) throw new Error("Google login failed");
+
+      console.log("Google login success:", user.uid);
+
+      const userRef = doc(db, "users", user.uid);
+      const userSnap = await getDoc(userRef);
+
+      if (!userSnap.exists()) {
+        await setDoc(userRef, {
+          uid: user.uid,
+          fullName: user.displayName || "TruthLens User",
+          email: user.email || "",
+          photoURL: user.photoURL || "",
+          authProvider: "google",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(userRef, {
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      console.log("Redirecting to dashboard");
+      toast({ title: "Welcome!", description: "Authenticated with Google." });
+      router.replace("/dashboard");
     } catch (error: any) {
-      toast({
-        variant: "destructive",
-        title: "Google signup failed",
-        description: getAuthErrorMessage(error.code),
-      });
+      if (error.code !== "auth/popup-closed-by-user") {
+        toast({
+          variant: "destructive",
+          title: "Google signup failed",
+          description: getAuthErrorMessage(error.code),
+        });
+      }
     } finally {
       setLoading(false);
     }

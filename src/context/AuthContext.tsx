@@ -6,8 +6,6 @@ import {
   User, 
   GoogleAuthProvider, 
   signInWithPopup, 
-  signInWithRedirect, 
-  getRedirectResult, 
   signOut 
 } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp, updateDoc } from "firebase/firestore";
@@ -35,10 +33,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!userDoc.exists()) {
         await setDoc(userDocRef, {
           uid: currentUser.uid,
-          fullName: currentUser.displayName || "User",
-          email: currentUser.email,
-          photoURL: currentUser.photoURL || null,
-          authProvider: currentUser.providerData[0]?.providerId || "google",
+          fullName: currentUser.displayName || "TruthLens User",
+          email: currentUser.email || "",
+          photoURL: currentUser.photoURL || "",
+          authProvider: "google",
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -53,20 +51,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    // Check for redirect result on mount
-    const checkRedirect = async () => {
-      try {
-        const result = await getRedirectResult(auth);
-        if (result?.user) {
-          await syncUserToFirestore(result.user);
-        }
-      } catch (error) {
-        console.error("Redirect login error:", error);
-      }
-    };
-    checkRedirect();
-
+    setLoading(true);
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      console.log("Auth state user:", currentUser?.uid);
       setUser(currentUser);
       if (currentUser) {
         await syncUserToFirestore(currentUser);
@@ -82,20 +69,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     provider.setCustomParameters({ prompt: 'select_account' });
     
     try {
-      // Attempt Popup first
-      await signInWithPopup(auth, provider);
-    } catch (error: any) {
-      // Fallback to Redirect for common popup failures
-      if (
-        error.code === "auth/popup-closed-by-user" ||
-        error.code === "auth/popup-blocked" ||
-        error.code === "auth/cancelled-popup-request"
-      ) {
-        console.warn("Popup blocked or closed, falling back to redirect...");
-        await signInWithRedirect(auth, provider);
-      } else {
-        throw error;
+      const result = await signInWithPopup(auth, provider);
+      const user = result.user;
+      if (user) {
+        console.log("Google login success:", user.uid);
+        await syncUserToFirestore(user);
       }
+    } catch (error: any) {
+      console.error("Google login error:", error);
+      throw error;
     }
   };
 

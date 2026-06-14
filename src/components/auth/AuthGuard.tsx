@@ -5,7 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { Progress } from "@/components/ui/progress";
 
-const publicRoutes = ["/", "/login", "/signup", "/forgot-password"];
+const publicRoutes = ["/", "/login", "/signup", "/forgot-password", "/register"];
 
 export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
@@ -13,16 +13,16 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children })
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!loading) {
-      const isPublicRoute = publicRoutes.includes(pathname);
-      
-      if (!user && !isPublicRoute) {
-        // Redirect unauthorized access to login
-        router.replace("/login");
-      } else if (user && (pathname === "/login" || pathname === "/signup" || pathname === "/forgot-password")) {
-        // Redirect logged-in users away from auth pages to dashboard
-        router.replace("/dashboard");
-      }
+    if (loading) return;
+
+    const isPublicRoute = publicRoutes.includes(pathname);
+    
+    if (!user && !isPublicRoute) {
+      console.log("Unauthenticated access to protected route, redirecting to /login");
+      router.replace("/login");
+    } else if (user && (pathname === "/login" || pathname === "/signup" || pathname === "/forgot-password" || pathname === "/register")) {
+      console.log("Authenticated user on auth route, redirecting to /dashboard");
+      router.replace("/dashboard");
     }
   }, [user, loading, pathname, router]);
 
@@ -37,9 +37,9 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children })
 
   const isPublicRoute = publicRoutes.includes(pathname);
   
-  // Guard logic for rendering
+  // Prevent flashing content
   if (!user && !isPublicRoute) return null;
-  if (user && (pathname === "/login" || pathname === "/signup" || pathname === "/forgot-password")) return null;
+  if (user && (pathname === "/login" || pathname === "/signup" || pathname === "/forgot-password" || pathname === "/register")) return null;
 
   return <>{children}</>;
 };
