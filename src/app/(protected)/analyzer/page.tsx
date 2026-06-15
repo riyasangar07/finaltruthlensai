@@ -1,8 +1,8 @@
 
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useRef, useEffect, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
@@ -38,7 +38,7 @@ declare global {
   }
 }
 
-export default function AnalyzerPage() {
+function AnalyzerContent() {
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
@@ -58,7 +58,17 @@ export default function AnalyzerPage() {
 
   const { user } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
+
+  useEffect(() => {
+    // Handle pre-filled text from query params (e.g. from Latest News)
+    const prefilledText = searchParams.get("text");
+    if (prefilledText) {
+      setText(prefilledText);
+      toast({ title: "News Loaded", description: "Content from headline is ready for analysis." });
+    }
+  }, [searchParams, toast]);
 
   useEffect(() => {
     return () => {
@@ -199,12 +209,6 @@ export default function AnalyzerPage() {
       recognitionRef.current.stop();
       setIsListening(false);
     }
-  };
-
-  const removeUndefined = (obj: any) => {
-    return Object.fromEntries(
-      Object.entries(obj).filter(([_, value]) => value !== undefined && value !== null)
-    );
   };
 
   const handleAnalysis = async (type: string) => {
@@ -545,5 +549,18 @@ export default function AnalyzerPage() {
         </Card>
       </div>
     </div>
+  );
+}
+
+export default function AnalyzerPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex flex-col items-center justify-center py-20 min-h-[60vh]">
+        <Loader2 className="w-10 h-10 text-primary animate-spin mb-4" />
+        <p className="text-muted-foreground">Initializing Analyzer...</p>
+      </div>
+    }>
+      <AnalyzerContent />
+    </Suspense>
   );
 }

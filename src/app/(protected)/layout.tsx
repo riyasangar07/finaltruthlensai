@@ -1,8 +1,9 @@
+
 "use client";
 
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { SidebarProvider, Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarFooter, SidebarTrigger } from "@/components/ui/sidebar";
-import { ShieldCheck, LayoutDashboard, Search, History, Bookmark, MessageSquare, User, GraduationCap, Globe, LogOut } from "lucide-react";
+import { ShieldCheck, LayoutDashboard, Search, History, Bookmark, MessageSquare, User, GraduationCap, Globe, LogOut, Newspaper } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { usePathname } from "next/navigation";
@@ -14,6 +15,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const menuItems = [
     { icon: LayoutDashboard, label: "Dashboard", href: "/dashboard" },
     { icon: Search, label: "Analyzer", href: "/analyzer" },
+    { icon: Newspaper, label: "Latest News", href: "/latest-news" },
     { icon: History, label: "History", href: "/history" },
     { icon: Bookmark, label: "Bookmarks", href: "/bookmarks" },
     { icon: MessageSquare, label: "TruthLens Chat", href: "/chatbot" },
