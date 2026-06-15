@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -17,26 +17,113 @@ import {
   Link as LinkIcon, 
   FileText, 
   Mic, 
+  MicOff,
   Loader2, 
   Sparkles,
   ShieldCheck,
   AlertTriangle,
-  ChevronRight
+  ChevronRight,
+  AlertCircle
 } from "lucide-react";
+
+declare global {
+  interface Window {
+    SpeechRecognition: any;
+    webkitSpeechRecognition: any;
+  }
+}
 
 export default function AnalyzerPage() {
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState("");
+  
+  // Voice states
+  const [isListening, setIsListening] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const recognitionRef = useRef<any>(null);
+
   const { user } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
 
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
+    };
+  }, []);
+
+  const startVoiceInput = () => {
+    if (typeof window === "undefined") return;
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setVoiceError("Voice input is not supported in this browser. Please use Chrome.");
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognitionRef.current = recognition;
+
+      recognition.lang = "en-IN";
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        setVoiceError("");
+      };
+
+      recognition.onresult = (event: any) => {
+        let transcript = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        setText(transcript);
+      };
+
+      recognition.onerror = (event: any) => {
+        console.error("Voice recognition error:", event.error);
+        if (event.error === 'not-allowed') {
+          setVoiceError("Microphone permission denied. Please allow microphone access from browser settings.");
+        } else {
+          setVoiceError("Could not access microphone or recognize speech. Please try again.");
+        }
+        setIsListening(false);
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognition.start();
+    } catch (err) {
+      console.error("Speech recognition start failed:", err);
+      setVoiceError("Failed to initialize voice recognition.");
+    }
+  };
+
+  const stopVoiceInput = () => {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+    }
+  };
+
   const handleAnalysis = async (type: string) => {
-    const inputContent = type === "text" ? text : url;
+    const inputContent = type === "url" ? url : text;
+    
     if (!inputContent.trim()) {
-      toast({ variant: "destructive", title: "Input Required", description: "Please enter news content or a URL to analyze." });
+      toast({ 
+        variant: "destructive", 
+        title: "Input Required", 
+        description: type === "url" ? "Please enter a URL to analyze." : "Please enter or speak news content to analyze." 
+      });
       return;
     }
 
@@ -44,19 +131,14 @@ export default function AnalyzerPage() {
     setLoadingStep(type === "url" ? "Extracting article from URL..." : "Analyzing content patterns...");
     
     try {
-      if (type === "url") {
-        // Step-by-step feedback for URL
-        setLoadingStep("Extracting article from URL...");
-      }
-
-      const result = await analyzeNewsContent(inputContent, type);
+      const result = await analyzeNewsContent(inputContent, type === "url" ? "url" : "text");
       
       setLoadingStep("Saving verification report...");
       
       const reportRef = await addDoc(collection(db, "analysis_reports"), {
         userId: user?.uid,
         inputText: inputContent,
-        inputType: type,
+        inputType: type === "url" ? "url" : "text",
         ...result,
         createdAt: serverTimestamp(),
       });
@@ -68,7 +150,7 @@ export default function AnalyzerPage() {
       toast({ 
         variant: "destructive", 
         title: "Analysis Failed", 
-        description: err.message || "An error occurred during verification. Please paste text manually." 
+        description: err.message || "An error occurred during verification." 
       });
     } finally {
       setLoading(false);
@@ -151,12 +233,75 @@ export default function AnalyzerPage() {
               </p>
             </TabsContent>
 
-            <TabsContent value="voice" className="text-center py-12">
-              <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4 border border-primary/20">
-                <Mic className="w-10 h-10 text-primary" />
+            <TabsContent value="voice" className="text-center py-8 space-y-6">
+              <div className="space-y-4">
+                <div className="relative inline-block">
+                  <div className={`w-24 h-24 rounded-full flex items-center justify-center mx-auto transition-all duration-300 ${isListening ? 'bg-primary/20 scale-110 shadow-[0_0_20px_rgba(59,130,246,0.5)]' : 'bg-primary/10 border border-primary/20'}`}>
+                    <Mic className={`w-12 h-12 ${isListening ? 'text-primary animate-pulse' : 'text-primary'}`} />
+                  </div>
+                  {isListening && (
+                    <div className="absolute -top-1 -right-1 flex h-4 w-4">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-4 w-4 bg-primary"></span>
+                    </div>
+                  )}
+                </div>
+                
+                <div className="space-y-2">
+                  <h3 className="text-xl font-headline font-bold">
+                    {isListening ? "Listening to your claim..." : "Analyze with Voice"}
+                  </h3>
+                  <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+                    Speak the news claim clearly. TruthLens will convert your voice into text before analyzing.
+                  </p>
+                </div>
               </div>
-              <p className="text-muted-foreground mb-6">Voice analysis is currently in experimental beta.</p>
-              <Button variant="outline" disabled>Start Recording</Button>
+
+              {voiceError && (
+                <div className="bg-destructive/10 border border-destructive/20 text-destructive text-sm p-4 rounded-xl flex items-center gap-3 max-w-md mx-auto">
+                  <AlertCircle className="w-5 h-5 shrink-0" />
+                  <span>{voiceError}</span>
+                </div>
+              )}
+
+              <div className="space-y-4">
+                <div className="flex justify-center gap-4">
+                  {!isListening ? (
+                    <Button onClick={startVoiceInput} size="lg" className="px-8 h-12 font-bold">
+                      <Mic className="mr-2 w-4 h-4" /> Start Voice Input
+                    </Button>
+                  ) : (
+                    <Button onClick={stopVoiceInput} variant="destructive" size="lg" className="px-8 h-12 font-bold animate-pulse">
+                      <MicOff className="mr-2 w-4 h-4" /> Stop Listening
+                    </Button>
+                  )}
+                </div>
+
+                {text && (
+                  <div className="space-y-4 pt-4">
+                    <div className="text-left p-4 bg-secondary/20 border border-white/5 rounded-xl max-w-2xl mx-auto">
+                      <p className="text-[10px] uppercase text-muted-foreground font-bold mb-2">Transcribed Text Preview</p>
+                      <p className="text-lg italic leading-relaxed">"{text}"</p>
+                    </div>
+                    <Button 
+                      onClick={() => handleAnalysis("voice")} 
+                      className="w-full max-w-2xl h-14 text-lg font-bold" 
+                      disabled={loading || isListening}
+                    >
+                      {loading ? (
+                        <div className="flex items-center justify-center">
+                          <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                          Analyzing Voice Claim...
+                        </div>
+                      ) : (
+                        <div className="flex items-center">
+                          <Sparkles className="mr-2 h-5 w-5" /> Analyze Voice Text
+                        </div>
+                      )}
+                    </Button>
+                  </div>
+                )}
+              </div>
             </TabsContent>
           </Tabs>
         </CardContent>
