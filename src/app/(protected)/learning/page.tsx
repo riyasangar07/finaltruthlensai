@@ -1,10 +1,12 @@
+
 "use client";
 
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { GraduationCap, PlayCircle, BookOpen, Award, CheckCircle } from "lucide-react";
+import { GraduationCap, PlayCircle, BookOpen, Award, CheckCircle, Trophy } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 export default function LearningPage() {
   const router = useRouter();
@@ -46,16 +48,23 @@ export default function LearningPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold font-headline gradient-text">Learning Center</h1>
           <p className="text-muted-foreground">Boost your media literacy with expert-led verification courses.</p>
         </div>
-        <div className="hidden md:flex items-center space-x-4 bg-white/5 px-4 py-2 rounded-xl border border-white/5">
-          <Award className="w-6 h-6 text-yellow-500" />
-          <div className="text-left">
-            <p className="text-[10px] text-muted-foreground uppercase">Expert Level</p>
-            <p className="text-sm font-bold">Misinfo Guardian</p>
+        <div className="flex items-center space-x-2">
+          <Link href="/learning/achievements">
+            <Button variant="outline" className="h-10 border-white/10 hover:border-primary/50">
+              <Trophy className="mr-2 h-4 w-4 text-yellow-500" /> View My Achievements
+            </Button>
+          </Link>
+          <div className="hidden lg:flex items-center space-x-4 bg-white/5 px-4 py-2 rounded-xl border border-white/5">
+            <Award className="w-6 h-6 text-yellow-500" />
+            <div className="text-left">
+              <p className="text-[10px] text-muted-foreground uppercase">Expert Level</p>
+              <p className="text-sm font-bold">Misinfo Guardian</p>
+            </div>
           </div>
         </div>
       </div>
@@ -106,10 +115,12 @@ export default function LearningPage() {
         <div className="text-center md:text-left flex-1">
           <h2 className="text-2xl font-bold font-headline mb-2">Become a TruthLens Certified Researcher</h2>
           <p className="text-muted-foreground text-sm max-w-xl">
-            Complete all intermediate courses to unlock the advanced verification toolkit and priority AI analysis quotas.
+            Complete all intermediate courses and quizzes to unlock the advanced verification toolkit and priority AI analysis quotas.
           </p>
         </div>
-        <Button className="font-bold">View My Achievements</Button>
+        <Link href="/mini-quiz">
+          <Button className="font-bold">Take a Quiz Now</Button>
+        </Link>
       </div>
     </div>
   );
