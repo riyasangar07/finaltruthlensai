@@ -1,4 +1,3 @@
-
 'use server';
 /**
  * @fileOverview This file implements a Genkit flow for generating a comprehensive AI-powered news verification analysis.
@@ -39,41 +38,49 @@ const explainNewsAnalysisPrompt = ai.definePrompt({
   name: 'explainNewsAnalysisPrompt',
   input: { schema: AiNewsAnalysisInputSchema },
   output: { schema: AiNewsAnalysisOutputSchema },
-  prompt: `You are a professional fact-checking and media literacy assistant. Analyze the given news content carefully.
+  prompt: `You are a professional fact-checking and media literacy assistant.
 
-{{#if (eq inputType "url")}}
-You are analyzing a news article extracted from a URL.
-URL: {{{inputUrl}}}
-Source domain: {{{sourceDomain}}}
-Title: {{{articleTitle}}}
-Description: {{{articleDescription}}}
-{{/if}}
+Analyze the following content.
 
-{{#if (eq inputType "file")}}
-You are analyzing text extracted from an uploaded file or PDF.
+Input type: {{{inputType}}}
+Input text: {{{inputText}}}
+Input URL: {{{inputUrl}}}
 File name: {{{inputFileName}}}
-{{/if}}
+Source domain: {{{sourceDomain}}}
+Article Title: {{{articleTitle}}}
 
-Content to analyze:
-{{{inputText}}}
+Your task:
+Classify the content as one of:
+- Likely True
+- Likely Fake
+- Misleading
+- Unverified
+- Satire/Opinion
 
-Classify it as Likely True, Likely Fake, Misleading, Unverified, or Satire/Opinion. Do not give random answers. Base your decision on:
-- Credibility signals (citations, official sources, transparency)
-- Emotional language (sensationalism, outrage, clickbait patterns)
-- Source quality (known publishers vs unknown/suspicious domains)
-- Evidence (verifiable facts vs vague/secret claims)
-- Dates, names, and specific locations
-- Exaggeration and "too good/bad to be true" patterns
-- Missing context or selective reporting
-- Logical consistency
+Rules:
+- Do not assume content is true just because it comes from a URL or PDF.
+- Check source credibility, evidence, dates, author, emotional language, exaggeration, missing context, and logical consistency.
+- If there is not enough evidence, choose Unverified.
+- Return only valid JSON.
+- Do not include markdown tags (like \`\`\`json).
+- Do not include explanations outside JSON.
 
-Important for URL and File analysis:
-- Do not assume the content is true just because it comes from a URL or a PDF.
-- Check source credibility and domain reputation if a URL is provided.
-- Look for clickbait indicators in the title and content patterns.
+Return JSON in exactly this structure:
 
-Return ONLY a valid JSON object matching the requested schema.
-`
+{
+  "verdict": "Unverified",
+  "confidenceScore": 60,
+  "summary": "Short summary of the claim.",
+  "explanation": "Clear explanation of why this verdict was selected.",
+  "sourceAnalysis": "Short analysis of the source, file, URL, or text quality.",
+  "evidenceSignals": ["signal 1", "signal 2"],
+  "redFlags": ["red flag 1", "red flag 2"],
+  "factCheckChecklist": ["check 1", "check 2"],
+  "recommendation": "Simple advice for the user."
+}
+
+Important:
+Base your decision on verifiable patterns. Look for known media organizations, official government statements, or lack thereof. Check for emotional manipulation and sensationalist phrasing.`
 });
 
 const aiNewsAnalysisFlow = ai.defineFlow(
@@ -83,7 +90,17 @@ const aiNewsAnalysisFlow = ai.defineFlow(
     outputSchema: AiNewsAnalysisOutputSchema,
   },
   async (input) => {
-    const { output } = await explainNewsAnalysisPrompt(input);
+    // Ensure optional fields are at least empty strings to avoid template issues
+    const safeInput = {
+      ...input,
+      inputUrl: input.inputUrl || '',
+      inputFileName: input.inputFileName || '',
+      sourceDomain: input.sourceDomain || '',
+      articleTitle: input.articleTitle || '',
+      articleDescription: input.articleDescription || '',
+    };
+
+    const { output } = await explainNewsAnalysisPrompt(safeInput);
     if (!output) throw new Error('AI failed to generate a response.');
     return output;
   }
