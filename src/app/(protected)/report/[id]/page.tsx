@@ -21,7 +21,9 @@ import {
   ArrowLeft,
   Search,
   AlertTriangle,
-  Lightbulb
+  Lightbulb,
+  ExternalLink,
+  Globe
 } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import Link from "next/link";
@@ -219,6 +221,37 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
             </CardContent>
           </Card>
 
+          {report.researchLinks && report.researchLinks.length > 0 && (
+            <Card className="glass-card border-primary/20 bg-primary/5">
+              <CardHeader>
+                <CardTitle className="flex items-center text-xl">
+                  <Globe className="mr-2 w-5 h-5 text-primary" /> Research More
+                </CardTitle>
+                <CardDescription>Open these links to verify the claim from more sources.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {report.researchLinks.map((link: any, i: number) => (
+                  <Button 
+                    key={i} 
+                    variant="outline" 
+                    asChild 
+                    className="w-full justify-start text-xs h-auto py-3 px-4 bg-background/50 hover:bg-primary/10 border-white/5 hover:border-primary/50 transition-all"
+                  >
+                    <a href={link.url} target="_blank" rel="noopener noreferrer">
+                      <Search className="w-3 h-3 mr-2 text-primary" />
+                      <span className="flex-1 text-left">{link.label}</span>
+                      <ExternalLink className="w-3 h-3 ml-2 opacity-30" />
+                    </a>
+                  </Button>
+                ))}
+                <p className="col-span-full text-[10px] text-muted-foreground mt-2 italic flex items-start gap-1.5">
+                  <Info className="w-3 h-3 mt-0.5 shrink-0" />
+                  These links help you verify the topic manually. Always compare multiple trusted sources before sharing.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
           <div className="grid md:grid-cols-2 gap-6">
             <Card className="glass-card border-red-500/20 bg-red-500/5">
               <CardHeader>
@@ -314,3 +347,4 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
     </div>
   );
 }
+

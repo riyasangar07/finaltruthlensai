@@ -1,12 +1,49 @@
 import { generateAiNewsAnalysis, AiNewsAnalysisOutput } from "@/ai/flows/ai-news-analysis-explanation-flow";
 
+export type ResearchLink = {
+  label: string;
+  url: string;
+};
+
 export type AnalysisResult = AiNewsAnalysisOutput & {
   isFallback: boolean;
+  researchLinks: ResearchLink[];
 };
 
 const CLICKBAIT_WORDS = ["secret", "shocking", "unbelievable", "viral", "exposed", "truth about", "instant", "magic", "you won't believe", "miracle"];
 const EMOTIONAL_WORDS = ["terrifying", "horrific", "outrage", "disgusting", "criminal", "scandal", "vile", "must share", "government hiding", "media silent", "urgent"];
 const OFFICIAL_SOURCES = ["reuters", "apnews", "bbc", "cnn", "nytimes", "wsj", "thehindu", "pib.gov", "who.int", "official website"];
+
+const buildResearchLinks = (claimText: string): ResearchLink[] => {
+  // Clean text and get a useful search query
+  const query = claimText
+    .replace(/[^\w\s]/g, " ")
+    .split(/\s+/)
+    .filter(word => word.length > 2)
+    .slice(0, 12)
+    .join(" ");
+
+  const encodedQuery = encodeURIComponent(query);
+
+  return [
+    {
+      label: "Search on Google",
+      url: `https://www.google.com/search?q=${encodedQuery}`,
+    },
+    {
+      label: "Search on Google News",
+      url: `https://news.google.com/search?q=${encodedQuery}`,
+    },
+    {
+      label: "Search fact-check reports",
+      url: `https://www.google.com/search?q=${encodeURIComponent(query + " fact check")}`,
+    },
+    {
+      label: "Search official sources",
+      url: `https://www.google.com/search?q=${encodeURIComponent(query + " official source")}`,
+    },
+  ];
+};
 
 export async function analyzeNewsContent(text: string, type: string): Promise<AnalysisResult> {
   const lowercaseText = text.toLowerCase();
@@ -73,6 +110,8 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
   else if (baseScore < 75) fallbackVerdict = "Unverified";
   else fallbackVerdict = "Likely True";
 
+  const researchLinks = buildResearchLinks(text);
+
   const ruleBasedFallback: AnalysisResult = {
     verdict: fallbackVerdict,
     confidenceScore: Math.min(95, Math.max(5, Math.abs(baseScore - 50) + 30)),
@@ -87,7 +126,8 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
       "Verify the author's credentials"
     ],
     recommendation: baseScore < 50 ? "Be extremely cautious. This content shows signs of misinformation." : "The content appears to follow some professional standards, but cross-verify with primary sources.",
-    isFallback: true
+    isFallback: true,
+    researchLinks
   };
 
   // Call Gemini AI
@@ -95,7 +135,8 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
     const aiResult = await generateAiNewsAnalysis({ inputText: text, inputType: type });
     return {
       ...aiResult,
-      isFallback: false
+      isFallback: false,
+      researchLinks
     };
   } catch (err) {
     console.error("GenAI News Analysis failed, using fallback.", err);
