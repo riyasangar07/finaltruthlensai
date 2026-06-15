@@ -13,6 +13,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { useToast } from "@/hooks/use-toast";
 import { ShieldCheck, Mail, Lock, Loader2 } from "lucide-react";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -25,15 +26,10 @@ export default function LoginPage() {
     const handleRedirectResult = async () => {
       try {
         const result = await getRedirectResult(auth);
-
-        if (!result || !result.user) {
-          return;
-        }
+        if (!result || !result.user) return;
 
         const user = result.user;
         setLoading(true);
-
-        console.log("Google redirect success:", user.uid);
 
         const userRef = doc(db, "users", user.uid);
         const userSnap = await getDoc(userRef);
@@ -49,15 +45,12 @@ export default function LoginPage() {
             updatedAt: serverTimestamp(),
           });
         } else {
-          await updateDoc(userRef, {
-            updatedAt: serverTimestamp(),
-          });
+          await updateDoc(userRef, { updatedAt: serverTimestamp() });
         }
 
         toast({ title: "Welcome back!", description: "Google login successful." });
         router.replace("/dashboard");
       } catch (error: any) {
-        console.error("Google redirect result error:", error);
         toast({
           title: "Google login failed",
           description: error?.message || "Could not complete Google login.",
@@ -89,23 +82,12 @@ export default function LoginPage() {
     }
   };
 
-  const handleGoogleLogin = async () => {
-    // Hidden from UI
-    try {
-      setLoading(true);
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({
-        prompt: "select_account",
-      });
-      await signInWithRedirect(auth, provider);
-    } catch (error: any) {
-      console.error("Google redirect start error:", error);
-      setLoading(false);
-    }
-  };
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-background px-4 relative">
+      <div className="absolute top-6 right-6">
+        <ThemeToggle />
+      </div>
+
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full -z-10 overflow-hidden">
         <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-primary/10 rounded-full blur-[120px]" />
       </div>
@@ -130,7 +112,7 @@ export default function LoginPage() {
                   id="email"
                   type="email"
                   placeholder="name@company.com"
-                  className="pl-10"
+                  className="pl-10 bg-background"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -150,19 +132,19 @@ export default function LoginPage() {
                   id="password"
                   type="password"
                   placeholder="••••••••"
-                  className="pl-10"
+                  className="pl-10 bg-background"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                 />
               </div>
             </div>
-            <Button type="submit" className="w-full h-11 font-bold" disabled={loading}>
+            <Button type="submit" className="w-full h-11 font-bold shadow-lg" disabled={loading}>
               {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Sign In"}
             </Button>
           </form>
         </CardContent>
-        <CardFooter className="flex flex-col space-y-2">
+        <CardFooter className="flex flex-col space-y-2 pb-6">
           <p className="text-center text-sm text-muted-foreground">
             Don&apos;t have an account?{" "}
             <Link href="/signup" className="text-primary hover:underline font-medium">

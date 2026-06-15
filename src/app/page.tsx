@@ -2,12 +2,13 @@ import Link from "next/link";
 import { ShieldCheck, Activity, FileSearch, Globe, Lock, Cpu, ArrowRight, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function LandingPage() {
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="flex flex-col min-h-screen bg-background text-foreground">
       {/* Navbar */}
-      <nav className="fixed top-0 w-full z-50 glass border-b border-white/10">
+      <nav className="fixed top-0 w-full z-50 glass border-b border-border">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center space-x-2">
             <ShieldCheck className="w-8 h-8 text-primary" />
@@ -16,10 +17,10 @@ export default function LandingPage() {
           <div className="hidden md:flex items-center space-x-8 text-sm font-medium text-muted-foreground">
             <Link href="#features" className="hover:text-primary transition-colors">Features</Link>
             <Link href="#how-it-works" className="hover:text-primary transition-colors">Methodology</Link>
-            <Link href="#faq" className="hover:text-primary transition-colors">FAQ</Link>
           </div>
           <div className="flex items-center space-x-4">
-            <Link href="/login">
+            <ThemeToggle />
+            <Link href="/login" className="hidden sm:block">
               <Button variant="ghost">Sign In</Button>
             </Link>
             <Link href="/signup">
@@ -31,26 +32,26 @@ export default function LandingPage() {
 
       {/* Hero Section */}
       <section className="relative pt-32 pb-20 md:pt-48 md:pb-32 overflow-hidden">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full -z-10 overflow-hidden">
-          <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/20 rounded-full blur-[120px]" />
-          <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-600/20 rounded-full blur-[120px]" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full -z-10 overflow-hidden opacity-50">
+          <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/10 rounded-full blur-[120px]" />
+          <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-600/10 rounded-full blur-[120px]" />
         </div>
         
         <div className="max-w-7xl mx-auto px-4 text-center">
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold mb-6">
             <Cpu className="w-3 h-3" />
-            <span>POWERED BY GEMINI 2.5 FLASH</span>
+            <span>AI-POWERED VERIFICATION</span>
           </div>
           <h1 className="text-4xl md:text-7xl font-bold tracking-tight mb-6 font-headline">
             Detect Fake News <br />
             <span className="gradient-text">Before It Spreads</span>
           </h1>
           <p className="max-w-2xl mx-auto text-muted-foreground text-lg mb-10 leading-relaxed">
-            Use advanced AI-powered verification to identify fake, misleading, clickbait, and partially true information before sharing.
+            Use advanced AI-powered verification to identify fake, misleading, clickbait, and partially true information with professional accuracy.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center space-y-4 sm:space-y-0 sm:space-x-4">
             <Link href="/analyzer">
-              <Button size="lg" className="w-full sm:w-auto px-8 h-14 text-base font-bold">
+              <Button size="lg" className="w-full sm:w-auto px-8 h-14 text-base font-bold shadow-xl">
                 Analyze News Now <ArrowRight className="ml-2 w-4 h-4" />
               </Button>
             </Link>
@@ -64,7 +65,7 @@ export default function LandingPage() {
       </section>
 
       {/* Stats Section */}
-      <section className="py-12 glass border-y border-white/5">
+      <section className="py-12 bg-muted/30 border-y border-border">
         <div className="max-w-7xl mx-auto px-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
             {[
@@ -75,7 +76,7 @@ export default function LandingPage() {
             ].map((stat, i) => (
               <div key={i} className="text-center">
                 <div className="text-2xl md:text-4xl font-bold font-headline mb-1 text-primary">{stat.value}</div>
-                <div className="text-xs md:text-sm text-muted-foreground uppercase tracking-widest">{stat.label}</div>
+                <div className="text-xs md:text-sm text-muted-foreground uppercase tracking-widest font-bold">{stat.label}</div>
               </div>
             ))}
           </div>
@@ -123,7 +124,7 @@ export default function LandingPage() {
                 desc: "Detailed breakdowns of WHY a piece of content is flagged, providing actionable evidence." 
               },
             ].map((feat, i) => (
-              <Card key={i} className="glass-card hover:neon-border transition-all duration-300">
+              <Card key={i} className="glass-card hover:border-primary/50 transition-all duration-300">
                 <CardContent className="pt-8 pb-6">
                   <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-6">
                     <feat.icon className="w-6 h-6 text-primary" />
@@ -137,38 +138,16 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* CTA Section */}
-      <section className="py-24 bg-gradient-to-b from-background to-secondary/30 relative overflow-hidden">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-primary/5 rounded-full blur-[150px] -z-10" />
-        <div className="max-w-4xl mx-auto px-4 text-center">
-          <h2 className="text-3xl md:text-5xl font-bold font-headline mb-8">Ready to Filter the Noise?</h2>
-          <p className="text-muted-foreground text-lg mb-10">
-            Join thousands of journalists, researchers, and conscious citizens in the fight against digital misinformation.
-          </p>
-          <Link href="/signup">
-            <Button size="lg" className="px-12 h-14 text-base font-bold shadow-2xl">
-              Start Your First Analysis
-            </Button>
-          </Link>
-        </div>
-      </section>
-
       {/* Footer */}
-      <footer className="py-12 border-t border-white/5 bg-background">
-        <div className="max-w-7xl mx-auto px-4">
+      <footer className="py-12 border-t border-border bg-background">
+        <div className="max-w-7xl mx-auto px-4 text-center">
           <div className="flex flex-col md:flex-row justify-between items-center space-y-6 md:space-y-0">
             <div className="flex items-center space-x-2">
               <ShieldCheck className="w-6 h-6 text-primary" />
               <span className="font-headline text-lg font-bold">TruthLens AI</span>
             </div>
-            <div className="flex space-x-8 text-sm text-muted-foreground">
-              <Link href="#" className="hover:text-foreground">Privacy Policy</Link>
-              <Link href="#" className="hover:text-foreground">Terms of Service</Link>
-              <Link href="#" className="hover:text-foreground">API Reference</Link>
-              <Link href="#" className="hover:text-foreground">Contact</Link>
-            </div>
             <div className="text-sm text-muted-foreground">
-              © 2024 TruthLens AI. All rights reserved.
+              © 2024 TruthLens AI. All rights reserved. Built for the era of information.
             </div>
           </div>
         </div>

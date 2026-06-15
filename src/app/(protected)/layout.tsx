@@ -1,4 +1,3 @@
-
 "use client";
 
 import { AuthGuard } from "@/components/auth/AuthGuard";
@@ -7,6 +6,7 @@ import { ShieldCheck, LayoutDashboard, Search, History, Bookmark, MessageSquare,
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { usePathname } from "next/navigation";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
@@ -28,8 +28,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <AuthGuard>
       <SidebarProvider>
         <div className="flex min-h-screen bg-background w-full">
-          <Sidebar collapsible="icon" className="glass border-r border-white/5">
-            <SidebarHeader className="h-16 flex items-center px-4 border-b border-white/5">
+          <Sidebar collapsible="icon" className="bg-card border-r border-border">
+            <SidebarHeader className="h-16 flex items-center px-4 border-b border-border">
               <Link href="/dashboard" className="flex items-center space-x-2">
                 <ShieldCheck className="w-8 h-8 text-primary" />
                 <span className="font-headline font-bold text-lg group-data-[collapsible=icon]:hidden">TruthLens AI</span>
@@ -53,7 +53,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 ))}
               </SidebarMenu>
             </SidebarContent>
-            <SidebarFooter className="p-2 border-t border-white/5">
+            <SidebarFooter className="p-2 border-t border-border">
               <SidebarMenu>
                 <SidebarMenuItem>
                   <Link href="/profile">
@@ -74,24 +74,27 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </Sidebar>
           
           <main className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-            <header className="h-16 flex items-center justify-between px-6 glass border-b border-white/5 shrink-0">
+            <header className="h-16 flex items-center justify-between px-6 bg-background border-b border-border shrink-0">
               <div className="flex items-center space-x-4">
                 <SidebarTrigger />
-                <h2 className="text-lg font-headline font-bold">
+                <h2 className="text-lg font-headline font-bold hidden sm:block">
                   {menuItems.find(i => i.href === pathname)?.label || "TruthLens AI"}
                 </h2>
               </div>
               <div className="flex items-center space-x-4">
+                <ThemeToggle />
                 <div className="hidden sm:block text-right">
                   <p className="text-xs font-bold text-foreground">{user?.displayName}</p>
                   <p className="text-[10px] text-muted-foreground">{user?.email}</p>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-sm">
-                  {user?.displayName?.charAt(0) || user?.email?.charAt(0)}
-                </div>
+                <Link href="/profile">
+                  <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-sm cursor-pointer hover:bg-primary/30 transition-colors">
+                    {user?.displayName?.charAt(0) || user?.email?.charAt(0)}
+                  </div>
+                </Link>
               </div>
             </header>
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-background">
               {children}
             </div>
           </main>
