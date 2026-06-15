@@ -6,7 +6,7 @@ import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { analyzeNewsContent } from "@/lib/analyzer";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -115,6 +115,12 @@ export default function AnalyzerPage() {
     }
   };
 
+  const removeUndefined = (obj: any) => {
+    return Object.fromEntries(
+      Object.entries(obj).filter(([_, value]) => value !== undefined)
+    );
+  };
+
   const handleAnalysis = async (type: string) => {
     const inputContent = type === "url" ? url : text;
     
@@ -131,20 +137,50 @@ export default function AnalyzerPage() {
     setLoadingStep(type === "url" ? "Extracting article from URL..." : "Analyzing content patterns...");
     
     try {
-      const result = await analyzeNewsContent(inputContent, type === "url" ? "url" : "text");
+      // For internal analysis, we treat "voice" and "text" similarly
+      const analysisType = type === "url" ? "url" : "text";
+      const result = await analyzeNewsContent(inputContent, analysisType);
       
       setLoadingStep("Saving verification report...");
       
-      const reportRef = await addDoc(collection(db, "analysis_reports"), {
-        userId: user?.uid,
-        inputText: inputContent,
-        inputType: type === "url" ? "url" : "text",
-        ...result,
+      const reportData = removeUndefined({
+        userId: user?.uid || null,
+        inputText: inputContent || "",
+        inputType: type, // "url", "text", or "voice"
+        verdict: result.verdict || "Unverified",
+        confidenceScore: result.confidenceScore ?? 0,
+        summary: result.summary || "",
+        explanation: result.explanation || "",
+        sourceAnalysis: result.sourceAnalysis || "",
+        evidenceSignals: result.evidenceSignals || [],
+        redFlags: result.redFlags || [],
+        factCheckChecklist: result.factCheckChecklist || [],
+        recommendation: result.recommendation || "",
+        researchLinks: result.researchLinks || [],
+        inputUrl: result.inputUrl || null,
+        sourceDomain: result.sourceDomain || null,
+        articleTitle: result.articleTitle || null,
+        articleDescription: (result as any).articleDescription || null,
+        extractedContent: (result as any).extractedContent || null,
+        extractionWarning: result.extractionWarning || null,
+        isFallback: !!result.isFallback,
         createdAt: serverTimestamp(),
       });
 
-      toast({ title: "Analysis Complete", description: "Your verification report is ready." });
-      router.push(`/report/${reportRef.id}`);
+      try {
+        const reportRef = await addDoc(collection(db, "analysis_reports"), reportData);
+        toast({ title: "Analysis Complete", description: "Your verification report is ready." });
+        router.push(`/report/${reportRef.id}`);
+      } catch (saveError: any) {
+        console.error("Failed to save analysis report to Firestore:", saveError);
+        toast({ 
+          variant: "destructive", 
+          title: "Save Failed", 
+          description: "Your analysis was successful, but we couldn't save it to your history. Please check your connection." 
+        });
+        // We can't redirect if it didn't save, but the result is already in the "result" object.
+        // In a more complex app, we might display it here locally.
+      }
     } catch (err: any) {
       console.error("Analysis Error:", err);
       toast({ 

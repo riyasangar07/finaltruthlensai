@@ -8,17 +8,17 @@ export type ResearchLink = {
 export type AnalysisResult = AiNewsAnalysisOutput & {
   isFallback: boolean;
   researchLinks: ResearchLink[];
-  inputUrl?: string;
-  sourceDomain?: string;
-  articleTitle?: string;
-  extractionWarning?: string;
+  inputUrl: string | null;
+  sourceDomain: string | null;
+  articleTitle: string | null;
+  extractionWarning: string | null;
 };
 
 const CLICKBAIT_WORDS = ["shocking", "unbelievable", "viral", "exposed", "miracle", "secret", "breaking", "truth about", "you won't believe"];
 const EMOTIONAL_WORDS = ["terrifying", "horrific", "outrage", "disgusting", "criminal", "scandal", "vile", "must share", "government hiding", "media silent", "urgent"];
 const OFFICIAL_SOURCES = ["reuters", "apnews", "bbc", "cnn", "nytimes", "wsj", "thehindu", "pib.gov", "who.int", "official website"];
 
-const buildResearchLinks = (text: string, domain?: string): ResearchLink[] => {
+const buildResearchLinks = (text: string, domain?: string | null): ResearchLink[] => {
   const query = text
     .replace(/[^\w\s]/g, " ")
     .split(/\s+/)
@@ -188,10 +188,10 @@ Since full article text could not be extracted, do not claim this is definitely 
       : (baseScore < 50 ? "Be extremely cautious. This content shows signs of misinformation." : "The content appears to follow some standards, but cross-verify with primary sources."),
     isFallback: true,
     researchLinks,
-    inputUrl: type === 'url' ? text : undefined,
-    sourceDomain,
-    articleTitle,
-    extractionWarning
+    inputUrl: type === 'url' ? text : null,
+    sourceDomain: sourceDomain || null,
+    articleTitle: articleTitle || null,
+    extractionWarning: extractionWarning || null
   };
 
   // Call Gemini AI
@@ -210,10 +210,10 @@ Since full article text could not be extracted, do not claim this is definitely 
       ...aiResult,
       isFallback: false,
       researchLinks,
-      inputUrl: type === 'url' ? text : undefined,
-      sourceDomain,
-      articleTitle,
-      extractionWarning
+      inputUrl: type === 'url' ? text : null,
+      sourceDomain: sourceDomain || null,
+      articleTitle: articleTitle || null,
+      extractionWarning: extractionWarning || null
     };
   } catch (err) {
     console.error("GenAI News Analysis failed, using fallback.", err);
