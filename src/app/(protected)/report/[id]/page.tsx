@@ -23,7 +23,8 @@ import {
   AlertTriangle,
   Lightbulb,
   ExternalLink,
-  Globe
+  Globe,
+  Database
 } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import Link from "next/link";
@@ -45,7 +46,6 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
         if (snapshot.exists()) {
           setReport(snapshot.data());
           
-          // Check if bookmarked
           if (user) {
             const bookmarkRef = doc(db, "bookmarks", `${user.uid}_${id}`);
             const bSnapshot = await getDoc(bookmarkRef);
@@ -126,7 +126,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8 print:m-0 print:p-0">
+    <div className="max-w-6xl mx-auto space-y-8 print:m-0 print:p-0 pb-12">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center gap-4">
           <Link href="/history">
@@ -202,6 +202,13 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
                       AI verification is limited. Displaying linguistic pattern analysis.
                     </div>
                   )}
+
+                  {report.inputType === 'url' && (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground justify-center md:justify-start">
+                      <Globe className="w-3 h-3" />
+                      <span className="truncate max-w-[200px]">{report.sourceDomain || 'URL Content'}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </CardContent>
@@ -220,6 +227,22 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
               </div>
             </CardContent>
           </Card>
+
+          {report.sourceAnalysis && (
+            <Card className="glass-card border-blue-500/20 bg-blue-500/5">
+              <CardHeader>
+                <CardTitle className="flex items-center text-xl text-blue-400">
+                  <Database className="mr-2 w-5 h-5" /> Source & Publication Analysis
+                </CardTitle>
+                <CardDescription>Investigation of the origin and platform context.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="text-sm text-muted-foreground leading-relaxed italic">
+                  {report.sourceAnalysis}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {report.researchLinks && report.researchLinks.length > 0 && (
             <Card className="glass-card border-primary/20 bg-primary/5">
@@ -292,9 +315,9 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
         <div className="space-y-6">
           <Card className="glass-card">
             <CardHeader className="pb-4">
-              <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground flex items-center">
+              <div className="text-sm uppercase tracking-wider text-muted-foreground flex items-center font-bold">
                 <Lightbulb className="w-4 h-4 mr-2 text-yellow-500" /> Recommendation
-              </CardTitle>
+              </div>
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground leading-relaxed italic">
@@ -305,9 +328,9 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
 
           <Card className="glass-card">
             <CardHeader className="pb-4">
-              <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground flex items-center">
+              <div className="text-sm uppercase tracking-wider text-muted-foreground flex items-center font-bold">
                 <Scale className="w-4 h-4 mr-2 text-primary" /> Fact-Check Checklist
-              </CardTitle>
+              </div>
             </CardHeader>
             <CardContent className="space-y-3">
               {report.factCheckChecklist?.map((item: string, i: number) => (
@@ -321,14 +344,19 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
 
           <Card className="glass-card">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-bold flex items-center">
+              <div className="text-sm font-bold flex items-center">
                 <Info className="mr-2 w-4 h-4 text-blue-400" /> Analyzed Content
-              </CardTitle>
+              </div>
             </CardHeader>
             <CardContent>
-              <p className="text-xs text-muted-foreground italic line-clamp-6">
+              <p className="text-xs text-muted-foreground italic line-clamp-[10] leading-relaxed">
                 &quot;{report.inputText}&quot;
               </p>
+              {report.articleTitle && (
+                <p className="mt-2 text-[10px] text-primary font-bold">
+                  Title: {report.articleTitle}
+                </p>
+              )}
             </CardContent>
           </Card>
 
@@ -347,4 +375,3 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
     </div>
   );
 }
-

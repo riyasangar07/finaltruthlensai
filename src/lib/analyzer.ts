@@ -8,24 +8,26 @@ export type ResearchLink = {
 export type AnalysisResult = AiNewsAnalysisOutput & {
   isFallback: boolean;
   researchLinks: ResearchLink[];
+  inputUrl?: string;
+  sourceDomain?: string;
+  articleTitle?: string;
 };
 
-const CLICKBAIT_WORDS = ["secret", "shocking", "unbelievable", "viral", "exposed", "truth about", "instant", "magic", "you won't believe", "miracle"];
+const CLICKBAIT_WORDS = ["shocking", "unbelievable", "viral", "exposed", "miracle", "secret", "breaking", "truth about", "you won't believe"];
 const EMOTIONAL_WORDS = ["terrifying", "horrific", "outrage", "disgusting", "criminal", "scandal", "vile", "must share", "government hiding", "media silent", "urgent"];
 const OFFICIAL_SOURCES = ["reuters", "apnews", "bbc", "cnn", "nytimes", "wsj", "thehindu", "pib.gov", "who.int", "official website"];
 
-const buildResearchLinks = (claimText: string): ResearchLink[] => {
-  // Clean text and get a useful search query
-  const query = claimText
+const buildResearchLinks = (text: string, domain?: string): ResearchLink[] => {
+  const query = text
     .replace(/[^\w\s]/g, " ")
     .split(/\s+/)
     .filter(word => word.length > 2)
-    .slice(0, 12)
+    .slice(0, 10)
     .join(" ");
 
   const encodedQuery = encodeURIComponent(query);
 
-  return [
+  const links = [
     {
       label: "Search on Google",
       url: `https://www.google.com/search?q=${encodedQuery}`,
@@ -43,17 +45,61 @@ const buildResearchLinks = (claimText: string): ResearchLink[] => {
       url: `https://www.google.com/search?q=${encodeURIComponent(query + " official source")}`,
     },
   ];
+
+  if (domain) {
+    links.push({
+      label: "Check source reputation",
+      url: `https://www.google.com/search?q=${encodeURIComponent(domain + " credibility reputation")}`,
+    });
+  }
+
+  return links;
 };
 
 export async function analyzeNewsContent(text: string, type: string): Promise<AnalysisResult> {
-  const lowercaseText = text.toLowerCase();
+  let extractionData: any = null;
+  let processingText = text;
+
+  if (type === "url") {
+    try {
+      const res = await fetch("/api/extract-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: text }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        extractionData = data;
+        processingText = `${data.title}\n\n${data.description}\n\n${data.content}`;
+      } else {
+        throw new Error(data.error || "Extraction failed");
+      }
+    } catch (err: any) {
+      console.error("URL Extraction Error in Analyzer:", err);
+      // Fallback to basic processing of URL string itself if extraction fails completely
+    }
+  }
+
+  const lowercaseText = processingText.toLowerCase();
   
   // Rule-based heuristic scores and signal gathering
   let redFlags: string[] = [];
   let evidenceSignals: string[] = [];
-  let baseScore = 50; // Neutral starting point
+  let baseScore = 50; 
 
-  // 1. Clickbait check
+  // URL specific heuristics
+  if (extractionData) {
+    evidenceSignals.push(`Successfully extracted content from: ${extractionData.domain}`);
+    if (extractionData.wordCount < 100) {
+      redFlags.push("Article content is unusually short for a professional news report.");
+      baseScore -= 10;
+    }
+    if (extractionData.title.length < 10) {
+      redFlags.push("Headline lacks descriptive keywords.");
+    }
+  }
+
+  // General heuristics
   CLICKBAIT_WORDS.forEach(word => {
     if (lowercaseText.includes(word)) {
       redFlags.push(`Contains clickbait term: "${word}"`);
@@ -61,7 +107,6 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
     }
   });
 
-  // 2. Emotional manipulation check
   EMOTIONAL_WORDS.forEach(word => {
     if (lowercaseText.includes(word)) {
       redFlags.push(`Uses emotionally manipulative phrasing: "${word}"`);
@@ -69,90 +114,73 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
     }
   });
 
-  // 3. Structural checks
-  if (text.toUpperCase() === text && text.length > 50) {
+  if (processingText.toUpperCase() === processingText && processingText.length > 50) {
     redFlags.push("Excessive use of ALL CAPS (shouting tone)");
     baseScore -= 15;
   }
 
-  if ((text.match(/!/g) || []).length > 3) {
-    redFlags.push("Excessive exclamation marks indicative of sensationalism");
-    baseScore -= 8;
-  }
-
-  // 4. Source & Evidence checks
-  let sourceFound = false;
   OFFICIAL_SOURCES.forEach(source => {
     if (lowercaseText.includes(source)) {
       evidenceSignals.push(`Mentions reputable source: ${source}`);
       baseScore += 25;
-      sourceFound = true;
     }
   });
-
-  if (!lowercaseText.includes("http") && !lowercaseText.includes("www")) {
-    redFlags.push("Lack of direct URLs or verifiable digital links");
-    baseScore -= 5;
-  } else {
-    evidenceSignals.push("Contains URLs for reference");
-  }
-
-  // 5. Length check
-  if (text.length < 100) {
-    redFlags.push("Text is very short, lacking necessary context for verification");
-    baseScore -= 10;
-  }
 
   // Fallback Logic
   let fallbackVerdict: AnalysisResult["verdict"] = "Unverified";
   if (baseScore < 30) fallbackVerdict = "Likely Fake";
   else if (baseScore < 50) fallbackVerdict = "Misleading";
-  else if (baseScore < 75) fallbackVerdict = "Unverified";
-  else fallbackVerdict = "Likely True";
+  else fallbackVerdict = "Unverified";
 
-  const researchLinks = buildResearchLinks(text);
+  const researchLinks = buildResearchLinks(extractionData?.title || processingText, extractionData?.domain);
 
   const ruleBasedFallback: AnalysisResult = {
     verdict: fallbackVerdict,
-    confidenceScore: Math.min(95, Math.max(5, Math.abs(baseScore - 50) + 30)),
+    confidenceScore: Math.min(95, Math.max(5, Math.abs(baseScore - 50) + 20)),
     summary: "Preliminary rule-based scan of the content provided.",
-    explanation: `AI verification is temporarily unavailable. Based on linguistic patterns, this content has ${redFlags.length} red flags and ${evidenceSignals.length} credibility signals.`,
+    explanation: extractionData 
+      ? `Analysis based on extracted URL content. The article shows ${redFlags.length} red flags. Automatic AI verification failed, showing linguistic pattern analysis.`
+      : "AI verification is temporarily unavailable. Displaying linguistic pattern analysis based on input text.",
+    sourceAnalysis: extractionData 
+      ? `Content from domain: ${extractionData.domain}. Source credibility could not be fully verified via AI.`
+      : "No source URL provided for domain reputation analysis.",
     evidenceSignals,
     redFlags,
     factCheckChecklist: [
       "Search for the headline on Google News",
       "Check official government or agency websites",
-      "Look for the same story on Reuters or AP News",
-      "Verify the author's credentials"
+      "Verify the author's credentials on LinkedIn or official press pages"
     ],
-    recommendation: baseScore < 50 ? "Be extremely cautious. This content shows signs of misinformation." : "The content appears to follow some professional standards, but cross-verify with primary sources.",
+    recommendation: baseScore < 50 ? "Be extremely cautious. This content shows signs of misinformation." : "The content appears to follow some standards, but cross-verify with primary sources.",
     isFallback: true,
-    researchLinks
+    researchLinks,
+    inputUrl: extractionData?.url,
+    sourceDomain: extractionData?.domain,
+    articleTitle: extractionData?.title
   };
 
   // Call Gemini AI
   try {
-    const aiResult = await generateAiNewsAnalysis({ inputText: text, inputType: type });
+    const aiInput = {
+      inputText: processingText,
+      inputType: type,
+      inputUrl: extractionData?.url,
+      sourceDomain: extractionData?.domain,
+      articleTitle: extractionData?.title,
+      articleDescription: extractionData?.description
+    };
+    
+    const aiResult = await generateAiNewsAnalysis(aiInput);
     return {
       ...aiResult,
       isFallback: false,
-      researchLinks
+      researchLinks,
+      inputUrl: extractionData?.url,
+      sourceDomain: extractionData?.domain,
+      articleTitle: extractionData?.title
     };
   } catch (err) {
     console.error("GenAI News Analysis failed, using fallback.", err);
     return ruleBasedFallback;
   }
 }
-
-/**
- * Test Examples:
- * 
- * Fake-style:
- * "SHOCKING! Government secretly gives free iPhones to everyone. Share this before it is deleted."
- * 
- * True-style:
- * "The Reserve Bank of India announced its latest monetary policy decision on its official website today, maintaining the repo rate at 6.5%."
- * 
- * Misleading:
- * "Drinking hot water with lemon cures all viruses immediately according to a secret report."
- */

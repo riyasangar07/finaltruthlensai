@@ -5,34 +5,30 @@ import { useRouter } from "next/navigation";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
-import { analyzeNewsContent, AnalysisResult } from "@/lib/analyzer";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { analyzeNewsContent } from "@/lib/analyzer";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Badge } from "@/components/ui/badge";
 import { 
   Search, 
   Link as LinkIcon, 
   FileText, 
   Mic, 
-  AlertCircle, 
-  CheckCircle2, 
   Loader2, 
   Sparkles,
-  ShieldAlert,
-  Info,
-  ChevronRight,
   ShieldCheck,
-  AlertTriangle
+  AlertTriangle,
+  ChevronRight
 } from "lucide-react";
 
 export default function AnalyzerPage() {
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
+  const [loadingStep, setLoadingStep] = useState("");
   const { user } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
@@ -45,8 +41,17 @@ export default function AnalyzerPage() {
     }
 
     setLoading(true);
+    setLoadingStep(type === "url" ? "Extracting article from URL..." : "Analyzing content patterns...");
+    
     try {
+      if (type === "url") {
+        // Step-by-step feedback for URL
+        setLoadingStep("Extracting article from URL...");
+      }
+
       const result = await analyzeNewsContent(inputContent, type);
+      
+      setLoadingStep("Saving verification report...");
       
       const reportRef = await addDoc(collection(db, "analysis_reports"), {
         userId: user?.uid,
@@ -58,11 +63,16 @@ export default function AnalyzerPage() {
 
       toast({ title: "Analysis Complete", description: "Your verification report is ready." });
       router.push(`/report/${reportRef.id}`);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Analysis Error:", err);
-      toast({ variant: "destructive", title: "Analysis Failed", description: "An error occurred during verification." });
+      toast({ 
+        variant: "destructive", 
+        title: "Analysis Failed", 
+        description: err.message || "An error occurred during verification. Please paste text manually." 
+      });
     } finally {
       setLoading(false);
+      setLoadingStep("");
     }
   };
 
@@ -105,7 +115,7 @@ export default function AnalyzerPage() {
                 {loading ? (
                   <div className="flex items-center justify-center">
                     <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                    Deep Scanning Content...
+                    {loadingStep || "Deep Scanning Content..."}
                   </div>
                 ) : (
                   <div className="flex items-center">
@@ -125,9 +135,20 @@ export default function AnalyzerPage() {
                 onChange={(e) => setUrl(e.target.value)}
               />
               <Button onClick={() => handleAnalysis("url")} className="w-full h-14 text-lg font-bold" disabled={loading}>
-                {loading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Search className="mr-2 h-5 w-5" />}
-                Analyze Source URL
+                {loading ? (
+                   <div className="flex items-center justify-center">
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                    {loadingStep || "Accessing URL..."}
+                  </div>
+                ) : (
+                  <div className="flex items-center">
+                    <Search className="mr-2 h-5 w-5" /> Analyze Source URL
+                  </div>
+                )}
               </Button>
+              <p className="text-[10px] text-muted-foreground italic text-center">
+                Note: Some websites may block automatic extraction. If it fails, please paste the article text manually.
+              </p>
             </TabsContent>
 
             <TabsContent value="voice" className="text-center py-12">
@@ -144,11 +165,11 @@ export default function AnalyzerPage() {
       <div className="grid md:grid-cols-2 gap-6">
         <Card className="glass-card bg-green-500/5 border-green-500/10">
           <CardHeader>
-            <CardTitle className="text-sm font-bold flex items-center text-green-500">
+            <div className="text-sm font-bold flex items-center text-green-500 px-6 pt-6">
               <ShieldCheck className="mr-2 w-4 h-4" /> Verification Standards
-            </CardTitle>
+            </div>
           </CardHeader>
-          <CardContent className="text-xs text-muted-foreground space-y-2">
+          <CardContent className="text-xs text-muted-foreground space-y-2 p-6">
             <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Mentions official government or news agencies (AP, Reuters).</li>
             <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Contains specific dates and verifiable locations.</li>
             <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Uses neutral, objective language without excessive adjectives.</li>
@@ -157,11 +178,11 @@ export default function AnalyzerPage() {
 
         <Card className="glass-card bg-red-500/5 border-red-500/10">
           <CardHeader>
-            <CardTitle className="text-sm font-bold flex items-center text-red-500">
+            <div className="text-sm font-bold flex items-center text-red-500 px-6 pt-6">
               <AlertTriangle className="mr-2 w-4 h-4" /> Misinformation Signals
-            </CardTitle>
+            </div>
           </CardHeader>
-          <CardContent className="text-xs text-muted-foreground space-y-2">
+          <CardContent className="text-xs text-muted-foreground space-y-2 p-6">
             <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Excessive use of exclamation marks and ALL CAPS text.</li>
             <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Highly inflammatory or emotionally charged vocabulary.</li>
             <li className="flex items-start gap-2"><ChevronRight className="w-3 h-3 mt-0.5 shrink-0" /> Lack of primary sources or citation of "secret" information.</li>

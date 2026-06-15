@@ -13,6 +13,10 @@ import { z } from 'genkit';
 const AiNewsAnalysisInputSchema = z.object({
   inputText: z.string().describe('The original text or content to be analyzed.'),
   inputType: z.string().describe('The type of input content (e.g., "text", "url").'),
+  inputUrl: z.string().optional().describe('The URL of the source if applicable.'),
+  sourceDomain: z.string().optional().describe('The domain of the source.'),
+  articleTitle: z.string().optional().describe('The title of the article if extracted.'),
+  articleDescription: z.string().optional().describe('The description of the article if extracted.'),
 });
 export type AiNewsAnalysisInput = z.infer<typeof AiNewsAnalysisInputSchema>;
 
@@ -21,6 +25,7 @@ const AiNewsAnalysisOutputSchema = z.object({
   confidenceScore: z.number().min(0).max(100).describe('Confidence level from 0-100.'),
   summary: z.string().describe('A short 2-3 line summary of the news claim.'),
   explanation: z.string().describe('Detailed explanation of why this verdict was reached.'),
+  sourceAnalysis: z.string().describe('Analysis of the source domain and publication context.'),
   evidenceSignals: z.array(z.string()).describe('List of points showing signs of credibility.'),
   redFlags: z.array(z.string()).describe('List of points showing suspicious signs.'),
   factCheckChecklist: z.array(z.string()).describe('Actions the user should take to verify further.'),
@@ -32,24 +37,35 @@ const explainNewsAnalysisPrompt = ai.definePrompt({
   name: 'explainNewsAnalysisPrompt',
   input: { schema: AiNewsAnalysisInputSchema },
   output: { schema: AiNewsAnalysisOutputSchema },
-  prompt: `You are a professional fact-checking and media literacy assistant. Analyze the given news text carefully. 
+  prompt: `You are a professional fact-checking and media literacy assistant. Analyze the given news content carefully.
 
-Classify it as Likely True, Likely Fake, Misleading, Unverified, or Satire/Opinion. Do not give random answers. Base your decision on:
-- Credibility signals (citations, official sources)
-- Emotional language (sensationalism, outrage)
-- Source quality (known publishers vs unknown)
-- Evidence (verifiable facts vs vague claims)
-- Dates, names, and specific locations
-- Exaggeration and "too good/bad to be true" patterns
-- Missing context
-- Logical consistency
-
-If there is not enough evidence or the claim is too vague to verify in real-time without external database access, choose "Unverified" instead of guessing.
-
-Return ONLY a valid JSON object matching the requested schema.
+{{#if inputUrl}}
+You are analyzing a news article extracted from a URL.
+URL: {{{inputUrl}}}
+Source domain: {{{sourceDomain}}}
+Title: {{{articleTitle}}}
+Description: {{{articleDescription}}}
+{{/if}}
 
 Content to analyze:
 {{{inputText}}}
+
+Classify it as Likely True, Likely Fake, Misleading, Unverified, or Satire/Opinion. Do not give random answers. Base your decision on:
+- Credibility signals (citations, official sources, transparency)
+- Emotional language (sensationalism, outrage, clickbait patterns)
+- Source quality (known publishers vs unknown/suspicious domains)
+- Evidence (verifiable facts vs vague/secret claims)
+- Dates, names, and specific locations
+- Exaggeration and "too good/bad to be true" patterns
+- Missing context or selective reporting
+- Logical consistency
+
+Important for URL analysis:
+- Do not assume the article is true just because it has a URL.
+- Check source credibility and domain reputation.
+- Look for clickbait indicators in the title and description.
+
+Return ONLY a valid JSON object matching the requested schema.
 `
 });
 
