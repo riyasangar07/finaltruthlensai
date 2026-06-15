@@ -159,6 +159,16 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
         </div>
       </div>
 
+      {report.extractionWarning && (
+        <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-4 flex items-start gap-4 text-yellow-500">
+          <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0" />
+          <div className="text-sm">
+            <p className="font-bold">Partial Analysis Warning</p>
+            <p className="opacity-80">{report.extractionWarning}</p>
+          </div>
+        </div>
+      )}
+
       <div className="grid md:grid-cols-3 gap-8">
         <div className="md:col-span-2 space-y-8">
           <Card className="glass-card overflow-hidden">
@@ -196,7 +206,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
                     </h2>
                   </div>
 
-                  {report.isFallback && (
+                  {report.isFallback && !report.extractionWarning && (
                     <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-3 flex items-center gap-3 text-yellow-500 text-xs">
                       <AlertTriangle className="w-4 h-4" />
                       AI verification is limited. Displaying linguistic pattern analysis.

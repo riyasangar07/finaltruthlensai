@@ -11,6 +11,7 @@ export type AnalysisResult = AiNewsAnalysisOutput & {
   inputUrl?: string;
   sourceDomain?: string;
   articleTitle?: string;
+  extractionWarning?: string;
 };
 
 const CLICKBAIT_WORDS = ["shocking", "unbelievable", "viral", "exposed", "miracle", "secret", "breaking", "truth about", "you won't believe"];
@@ -59,6 +60,10 @@ const buildResearchLinks = (text: string, domain?: string): ResearchLink[] => {
 export async function analyzeNewsContent(text: string, type: string): Promise<AnalysisResult> {
   let extractionData: any = null;
   let processingText = text;
+  let extractionWarning = "";
+  let sourceDomain = "";
+  let articleTitle = "";
+  let articleDescription = "";
 
   if (type === "url") {
     try {
@@ -68,15 +73,36 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
         body: JSON.stringify({ url: text }),
       });
       const data = await res.json();
-      if (data.success) {
+      
+      if (data.success && (data.content || data.title || data.description)) {
+        processingText = `${data.title || ""}\n\n${data.description || ""}\n\n${data.content || ""}`;
+        sourceDomain = data.domain || "";
+        articleTitle = data.title || "";
+        articleDescription = data.description || "";
+        extractionWarning = "";
         extractionData = data;
-        processingText = `${data.title}\n\n${data.description}\n\n${data.content}`;
       } else {
-        throw new Error(data.error || "Extraction failed");
+        extractionWarning = "This website blocked automatic article extraction. Showing URL-based analysis instead. For better accuracy, paste the article text manually.";
+        processingText = `Analyze this news URL even though full article extraction failed.
+        
+URL: ${text}
+Source domain: ${new URL(text).hostname}
+
+Important:
+Since full article text could not be extracted, do not mark it as definitely true or fake. Give an Unverified or Misleading verdict unless there are strong suspicious URL/domain/headline signals.`;
+        sourceDomain = new URL(text).hostname;
       }
     } catch (err: any) {
-      console.error("URL Extraction Error in Analyzer:", err);
-      // Fallback to basic processing of URL string itself if extraction fails completely
+      console.warn("URL extraction failed, continuing with URL-only analysis:", err);
+      extractionWarning = "This website blocked automatic article extraction. Showing URL-based analysis instead. Paste the article text manually for better accuracy.";
+      processingText = `Analyze this news URL even though full article extraction failed.
+
+URL: ${text}
+Source domain: ${new URL(text).hostname}
+
+Important:
+Since full article text could not be extracted, do not claim this is definitely true or fake. Classify as Unverified unless there are clear suspicious signals.`;
+      sourceDomain = new URL(text).hostname;
     }
   }
 
@@ -87,6 +113,10 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
   let evidenceSignals: string[] = [];
   let baseScore = 50; 
 
+  if (extractionWarning) {
+    redFlags.push("Article content could not be extracted automatically");
+  }
+
   // URL specific heuristics
   if (extractionData) {
     evidenceSignals.push(`Successfully extracted content from: ${extractionData.domain}`);
@@ -94,7 +124,7 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
       redFlags.push("Article content is unusually short for a professional news report.");
       baseScore -= 10;
     }
-    if (extractionData.title.length < 10) {
+    if (extractionData.title?.length < 10) {
       redFlags.push("Headline lacks descriptive keywords.");
     }
   }
@@ -132,17 +162,19 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
   else if (baseScore < 50) fallbackVerdict = "Misleading";
   else fallbackVerdict = "Unverified";
 
-  const researchLinks = buildResearchLinks(extractionData?.title || processingText, extractionData?.domain);
+  const researchLinks = buildResearchLinks(articleTitle || processingText, sourceDomain);
 
   const ruleBasedFallback: AnalysisResult = {
     verdict: fallbackVerdict,
     confidenceScore: Math.min(95, Math.max(5, Math.abs(baseScore - 50) + 20)),
-    summary: "Preliminary rule-based scan of the content provided.",
-    explanation: extractionData 
-      ? `Analysis based on extracted URL content. The article shows ${redFlags.length} red flags. Automatic AI verification failed, showing linguistic pattern analysis.`
-      : "AI verification is temporarily unavailable. Displaying linguistic pattern analysis based on input text.",
-    sourceAnalysis: extractionData 
-      ? `Content from domain: ${extractionData.domain}. Source credibility could not be fully verified via AI.`
+    summary: extractionWarning ? "Analysis based only on the source URL and domain." : "Preliminary rule-based scan of the content provided.",
+    explanation: extractionWarning 
+      ? "Full article content could not be extracted, so this result is based only on the URL/domain. Paste article text for better accuracy."
+      : (extractionData 
+        ? `Analysis based on extracted URL content. The article shows ${redFlags.length} red flags. Automatic AI verification failed, showing linguistic pattern analysis.`
+        : "AI verification is temporarily unavailable. Displaying linguistic pattern analysis based on input text."),
+    sourceAnalysis: sourceDomain 
+      ? `Content from domain: ${sourceDomain}. Source credibility could not be fully verified via AI.`
       : "No source URL provided for domain reputation analysis.",
     evidenceSignals,
     redFlags,
@@ -151,12 +183,15 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
       "Check official government or agency websites",
       "Verify the author's credentials on LinkedIn or official press pages"
     ],
-    recommendation: baseScore < 50 ? "Be extremely cautious. This content shows signs of misinformation." : "The content appears to follow some standards, but cross-verify with primary sources.",
+    recommendation: extractionWarning 
+      ? "Open the research links or paste the article text manually."
+      : (baseScore < 50 ? "Be extremely cautious. This content shows signs of misinformation." : "The content appears to follow some standards, but cross-verify with primary sources."),
     isFallback: true,
     researchLinks,
-    inputUrl: extractionData?.url,
-    sourceDomain: extractionData?.domain,
-    articleTitle: extractionData?.title
+    inputUrl: type === 'url' ? text : undefined,
+    sourceDomain,
+    articleTitle,
+    extractionWarning
   };
 
   // Call Gemini AI
@@ -164,10 +199,10 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
     const aiInput = {
       inputText: processingText,
       inputType: type,
-      inputUrl: extractionData?.url,
-      sourceDomain: extractionData?.domain,
-      articleTitle: extractionData?.title,
-      articleDescription: extractionData?.description
+      inputUrl: type === 'url' ? text : undefined,
+      sourceDomain,
+      articleTitle,
+      articleDescription
     };
     
     const aiResult = await generateAiNewsAnalysis(aiInput);
@@ -175,9 +210,10 @@ export async function analyzeNewsContent(text: string, type: string): Promise<An
       ...aiResult,
       isFallback: false,
       researchLinks,
-      inputUrl: extractionData?.url,
-      sourceDomain: extractionData?.domain,
-      articleTitle: extractionData?.title
+      inputUrl: type === 'url' ? text : undefined,
+      sourceDomain,
+      articleTitle,
+      extractionWarning
     };
   } catch (err) {
     console.error("GenAI News Analysis failed, using fallback.", err);
