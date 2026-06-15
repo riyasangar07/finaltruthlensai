@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { collection, addDoc, query, where, getDocs, serverTimestamp, orderBy } from "firebase/firestore";
+import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { chatbotFactCheckingAssistant } from "@/ai/flows/chatbot-fact-checking-assistant-flow";
@@ -32,26 +32,48 @@ export default function ChatbotPage() {
 
     const userMessage = input;
     setInput("");
-    const newMessages = [...messages, { role: "user", message: userMessage }];
-    setMessages(newMessages);
+    
+    // Add user message to UI
+    const updatedMessagesWithUser = [...messages, { role: "user", message: userMessage }];
+    setMessages(updatedMessagesWithUser);
     setLoading(true);
 
+    let assistantResponseText = "";
+
     try {
-      // Rule-based fallback handled inside flow usually, but we can wrap
+      // Call the assistant (which now has built-in fallback)
       const { response } = await chatbotFactCheckingAssistant({ message: userMessage });
+      assistantResponseText = response;
       
       const assistantMessage = { role: "assistant", message: response };
-      setMessages([...newMessages, assistantMessage]);
+      setMessages([...updatedMessagesWithUser, assistantMessage]);
 
-      // Save to Firestore
-      await addDoc(collection(db, "chat_history"), {
-        userId: user?.uid,
-        userMessage,
-        assistantResponse: response,
-        createdAt: serverTimestamp(),
-      });
+      // Save to Firestore (silently)
+      try {
+        await addDoc(collection(db, "chat_history"), {
+          userId: user?.uid || null,
+          userEmail: user?.email || null,
+          userMessage: userMessage || "",
+          assistantResponse: response || "",
+          createdAt: serverTimestamp(),
+        });
+      } catch (saveErr) {
+        console.error("Failed to save chat to Firestore:", saveErr);
+      }
     } catch (err) {
-      toast({ variant: "destructive", title: "Chat error", description: "Could not get a response from the AI." });
+      console.error("Chat error:", err);
+      assistantResponseText = "I encountered an error while processing your request. I can still help you with basics like 'How to spot fake news?' or 'What is clickbait?'";
+      
+      setMessages([...updatedMessagesWithUser, { 
+        role: "assistant", 
+        message: assistantResponseText 
+      }]);
+      
+      toast({ 
+        variant: "destructive", 
+        title: "Communication Error", 
+        description: "Falling back to basic assistance mode." 
+      });
     } finally {
       setLoading(false);
     }
@@ -64,6 +86,10 @@ export default function ChatbotPage() {
     "Recommend trusted news sources",
   ];
 
+  const handleSuggestionClick = (suggestion: string) => {
+    setInput(suggestion);
+  };
+
   return (
     <div className="max-w-4xl mx-auto h-[calc(100vh-10rem)] flex flex-col gap-6">
       <div className="flex items-center justify-between">
@@ -73,7 +99,7 @@ export default function ChatbotPage() {
         </div>
         <div className="flex items-center space-x-2 text-xs text-muted-foreground bg-white/5 px-3 py-1 rounded-full border border-white/5">
           <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-          <span>AI Active</span>
+          <span>System Active</span>
         </div>
       </div>
 
@@ -91,7 +117,13 @@ export default function ChatbotPage() {
                 </p>
                 <div className="flex flex-wrap justify-center gap-2 pt-4">
                   {suggestions.map((s) => (
-                    <Button key={s} variant="outline" size="sm" className="text-xs rounded-full border-white/10 hover:border-primary/50" onClick={() => setInput(s)}>
+                    <Button 
+                      key={s} 
+                      variant="outline" 
+                      size="sm" 
+                      className="text-xs rounded-full border-white/10 hover:border-primary/50" 
+                      onClick={() => handleSuggestionClick(s)}
+                    >
                       {s}
                     </Button>
                   ))}
@@ -141,7 +173,7 @@ export default function ChatbotPage() {
           </form>
           <p className="text-[10px] text-muted-foreground mt-2 text-center flex items-center justify-center">
             <Info className="w-3 h-3 mr-1" />
-            AI can make mistakes. Always cross-verify critical information.
+            Always cross-verify critical information from multiple official sources.
           </p>
         </CardContent>
       </Card>
