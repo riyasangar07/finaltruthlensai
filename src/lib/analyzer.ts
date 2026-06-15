@@ -1,3 +1,4 @@
+
 import { generateAiNewsAnalysis, AiNewsAnalysisOutput } from "@/ai/flows/ai-news-analysis-explanation-flow";
 
 export type ResearchLink = {
@@ -9,6 +10,7 @@ export type AnalysisResult = AiNewsAnalysisOutput & {
   isFallback: boolean;
   researchLinks: ResearchLink[];
   inputUrl: string | null;
+  inputFileName: string | null;
   sourceDomain: string | null;
   articleTitle: string | null;
   extractionWarning: string | null;
@@ -57,13 +59,14 @@ const buildResearchLinks = (text: string, domain?: string | null): ResearchLink[
   return links;
 };
 
-export async function analyzeNewsContent(text: string, type: string): Promise<AnalysisResult> {
+export async function analyzeNewsContent(text: string, type: string, options: { fileName?: string } = {}): Promise<AnalysisResult> {
   let extractionData: any = null;
   let processingText = text;
   let extractionWarning = "";
   let sourceDomain = "";
   let articleTitle = "";
   let articleDescription = "";
+  const inputFileName = options.fileName || null;
 
   if (type === "url") {
     try {
@@ -117,6 +120,10 @@ Since full article text could not be extracted, do not claim this is definitely 
     redFlags.push("Article content could not be extracted automatically");
   }
 
+  if (type === "file") {
+    evidenceSignals.push(`Analyzed content from file: ${inputFileName}`);
+  }
+
   // URL specific heuristics
   if (extractionData) {
     evidenceSignals.push(`Successfully extracted content from: ${extractionData.domain}`);
@@ -162,20 +169,20 @@ Since full article text could not be extracted, do not claim this is definitely 
   else if (baseScore < 50) fallbackVerdict = "Misleading";
   else fallbackVerdict = "Unverified";
 
-  const researchLinks = buildResearchLinks(articleTitle || processingText, sourceDomain);
+  const researchLinks = buildResearchLinks(articleTitle || processingText.slice(0, 100), sourceDomain);
 
   const ruleBasedFallback: AnalysisResult = {
     verdict: fallbackVerdict,
     confidenceScore: Math.min(95, Math.max(5, Math.abs(baseScore - 50) + 20)),
-    summary: extractionWarning ? "Analysis based only on the source URL and domain." : "Preliminary rule-based scan of the content provided.",
+    summary: extractionWarning ? "Analysis based only on available metadata." : "Preliminary rule-based scan of the content provided.",
     explanation: extractionWarning 
-      ? "Full article content could not be extracted, so this result is based only on the URL/domain. Paste article text for better accuracy."
+      ? "Full article content could not be extracted, so this result is based only on basic signals. Providing manual verification links."
       : (extractionData 
-        ? `Analysis based on extracted URL content. The article shows ${redFlags.length} red flags. Automatic AI verification failed, showing linguistic pattern analysis.`
-        : "AI verification is temporarily unavailable. Displaying linguistic pattern analysis based on input text."),
+        ? `Analysis based on extracted content. The content shows ${redFlags.length} red flags. Automatic AI verification failed, showing linguistic pattern analysis.`
+        : "AI verification is temporarily unavailable. Displaying linguistic pattern analysis based on input content."),
     sourceAnalysis: sourceDomain 
-      ? `Content from domain: ${sourceDomain}. Source credibility could not be fully verified via AI.`
-      : "No source URL provided for domain reputation analysis.",
+      ? `Content associated with domain: ${sourceDomain}. Source credibility could not be fully verified via AI.`
+      : (inputFileName ? `Content extracted from file: ${inputFileName}. No source URL provided for domain reputation analysis.` : "No source URL provided for domain reputation analysis."),
     evidenceSignals,
     redFlags,
     factCheckChecklist: [
@@ -184,11 +191,12 @@ Since full article text could not be extracted, do not claim this is definitely 
       "Verify the author's credentials on LinkedIn or official press pages"
     ],
     recommendation: extractionWarning 
-      ? "Open the research links or paste the article text manually."
+      ? "Open the research links or provide more text manually."
       : (baseScore < 50 ? "Be extremely cautious. This content shows signs of misinformation." : "The content appears to follow some standards, but cross-verify with primary sources."),
     isFallback: true,
     researchLinks,
     inputUrl: type === 'url' ? text : null,
+    inputFileName: inputFileName,
     sourceDomain: sourceDomain || null,
     articleTitle: articleTitle || null,
     extractionWarning: extractionWarning || null
@@ -200,6 +208,7 @@ Since full article text could not be extracted, do not claim this is definitely 
       inputText: processingText,
       inputType: type,
       inputUrl: type === 'url' ? text : undefined,
+      inputFileName: inputFileName || undefined,
       sourceDomain,
       articleTitle,
       articleDescription
@@ -211,6 +220,7 @@ Since full article text could not be extracted, do not claim this is definitely 
       isFallback: false,
       researchLinks,
       inputUrl: type === 'url' ? text : null,
+      inputFileName: inputFileName,
       sourceDomain: sourceDomain || null,
       articleTitle: articleTitle || null,
       extractionWarning: extractionWarning || null

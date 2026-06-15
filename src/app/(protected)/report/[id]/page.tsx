@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState, use } from "react";
@@ -24,7 +25,8 @@ import {
   Lightbulb,
   ExternalLink,
   Globe,
-  Database
+  Database,
+  FileText
 } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import Link from "next/link";
@@ -206,6 +208,13 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
                     </h2>
                   </div>
 
+                  {report.inputType === 'file' && report.inputFileName && (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground justify-center md:justify-start">
+                      <FileText className="w-3 h-3 text-primary" />
+                      <span className="truncate max-w-[200px] font-bold">Source File: {report.inputFileName}</span>
+                    </div>
+                  )}
+
                   {report.isFallback && !report.extractionWarning && (
                     <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-3 flex items-center gap-3 text-yellow-500 text-xs">
                       <AlertTriangle className="w-4 h-4" />
@@ -362,6 +371,11 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
               <p className="text-xs text-muted-foreground italic line-clamp-[10] leading-relaxed">
                 &quot;{report.inputText}&quot;
               </p>
+              {report.inputFileName && (
+                <p className="mt-2 text-[10px] text-primary font-bold">
+                  Analyzed File: {report.inputFileName}
+                </p>
+              )}
               {report.articleTitle && (
                 <p className="mt-2 text-[10px] text-primary font-bold">
                   Title: {report.articleTitle}

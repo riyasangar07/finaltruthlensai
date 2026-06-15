@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useRef, useEffect } from "react";
@@ -23,7 +24,11 @@ import {
   ShieldCheck,
   AlertTriangle,
   ChevronRight,
-  AlertCircle
+  AlertCircle,
+  File as FileIcon,
+  Upload,
+  X,
+  FileSearch
 } from "lucide-react";
 
 declare global {
@@ -44,6 +49,13 @@ export default function AnalyzerPage() {
   const [voiceError, setVoiceError] = useState("");
   const recognitionRef = useRef<any>(null);
 
+  // File states
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileText, setFileText] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [fileError, setFileError] = useState("");
+  const [isExtractingFile, setIsExtractingFile] = useState(false);
+
   const { user } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
@@ -55,6 +67,80 @@ export default function AnalyzerPage() {
       }
     };
   }, []);
+
+  const extractPdfText = async (file: File): Promise<string> => {
+    const pdfjsLib = await import("pdfjs-dist");
+    
+    // Set up worker
+    pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+
+    const arrayBuffer = await file.arrayBuffer();
+    const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+    const pdf = await loadingTask.promise;
+
+    let fullText = "";
+
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      const page = await pdf.getPage(pageNum);
+      const textContent = await page.getTextContent();
+
+      const pageText = textContent.items
+        .map((item: any) => item.str)
+        .join(" ");
+
+      fullText += pageText + "\n\n";
+    }
+
+    if (!fullText.trim()) {
+      throw new Error("No readable text found in this PDF. It may be scanned or image-based.");
+    }
+
+    return fullText.trim();
+  };
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setFileError("");
+    setSelectedFile(file);
+    setFileName(file.name);
+    setIsExtractingFile(true);
+
+    try {
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error("File size should be less than 10 MB.");
+      }
+
+      if (file.type === "text/plain" || file.name.endsWith(".txt")) {
+        const textContent = await file.text();
+        setFileText(textContent);
+        setText(textContent); // Also sync with main text for editing
+      } else if (file.type === "application/pdf" || file.name.endsWith(".pdf")) {
+        const extractedText = await extractPdfText(file);
+        setFileText(extractedText);
+        setText(extractedText); // Also sync with main text for editing
+      } else {
+        throw new Error("Unsupported file type. Please upload a PDF or TXT file.");
+      }
+      
+      toast({ title: "File Uploaded", description: `Successfully extracted text from ${file.name}` });
+    } catch (error: any) {
+      console.error("File extraction error:", error);
+      setFileError(error.message || "Could not extract text from file.");
+      setSelectedFile(null);
+      setFileName("");
+    } finally {
+      setIsExtractingFile(false);
+    }
+  };
+
+  const clearFile = () => {
+    setSelectedFile(null);
+    setFileText("");
+    setFileName("");
+    setFileError("");
+  };
 
   const startVoiceInput = () => {
     if (typeof window === "undefined") return;
@@ -117,36 +203,37 @@ export default function AnalyzerPage() {
 
   const removeUndefined = (obj: any) => {
     return Object.fromEntries(
-      Object.entries(obj).filter(([_, value]) => value !== undefined)
+      Object.entries(obj).filter(([_, value]) => value !== undefined && value !== null)
     );
   };
 
   const handleAnalysis = async (type: string) => {
-    const inputContent = type === "url" ? url : text;
+    let inputContent = "";
+    if (type === "url") inputContent = url;
+    else if (type === "file") inputContent = fileText;
+    else inputContent = text;
     
     if (!inputContent.trim()) {
       toast({ 
         variant: "destructive", 
         title: "Input Required", 
-        description: type === "url" ? "Please enter a URL to analyze." : "Please enter or speak news content to analyze." 
+        description: type === "url" ? "Please enter a URL to analyze." : type === "file" ? "Please upload a file to analyze." : "Please enter or speak news content to analyze." 
       });
       return;
     }
 
     setLoading(true);
-    setLoadingStep(type === "url" ? "Extracting article from URL..." : "Analyzing content patterns...");
+    setLoadingStep(type === "url" ? "Extracting article from URL..." : type === "file" ? "Scanning file content..." : "Analyzing content patterns...");
     
     try {
-      // For internal analysis, we treat "voice" and "text" similarly
-      const analysisType = type === "url" ? "url" : "text";
-      const result = await analyzeNewsContent(inputContent, analysisType);
+      const result = await analyzeNewsContent(inputContent, type, { fileName: type === "file" ? fileName : undefined });
       
       setLoadingStep("Saving verification report...");
       
-      const reportData = removeUndefined({
+      const reportData = {
         userId: user?.uid || null,
         inputText: inputContent || "",
-        inputType: type, // "url", "text", or "voice"
+        inputType: type, 
         verdict: result.verdict || "Unverified",
         confidenceScore: result.confidenceScore ?? 0,
         summary: result.summary || "",
@@ -158,6 +245,7 @@ export default function AnalyzerPage() {
         recommendation: result.recommendation || "",
         researchLinks: result.researchLinks || [],
         inputUrl: result.inputUrl || null,
+        inputFileName: result.inputFileName || null,
         sourceDomain: result.sourceDomain || null,
         articleTitle: result.articleTitle || null,
         articleDescription: (result as any).articleDescription || null,
@@ -165,10 +253,15 @@ export default function AnalyzerPage() {
         extractionWarning: result.extractionWarning || null,
         isFallback: !!result.isFallback,
         createdAt: serverTimestamp(),
-      });
+      };
+
+      // Ensure no undefined values for Firestore
+      const safeReportData = Object.fromEntries(
+        Object.entries(reportData).map(([key, value]) => [key, value === undefined ? null : value])
+      );
 
       try {
-        const reportRef = await addDoc(collection(db, "analysis_reports"), reportData);
+        const reportRef = await addDoc(collection(db, "analysis_reports"), safeReportData);
         toast({ title: "Analysis Complete", description: "Your verification report is ready." });
         router.push(`/report/${reportRef.id}`);
       } catch (saveError: any) {
@@ -178,8 +271,6 @@ export default function AnalyzerPage() {
           title: "Save Failed", 
           description: "Your analysis was successful, but we couldn't save it to your history. Please check your connection." 
         });
-        // We can't redirect if it didn't save, but the result is already in the "result" object.
-        // In a more complex app, we might display it here locally.
       }
     } catch (err: any) {
       console.error("Analysis Error:", err);
@@ -199,22 +290,25 @@ export default function AnalyzerPage() {
       <div className="text-center">
         <h1 className="text-3xl md:text-5xl font-bold font-headline mb-4 gradient-text">TruthLens Analyzer</h1>
         <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-          Verify headlines, articles, or social media posts with professional fact-checking intelligence.
+          Verify headlines, articles, documents or social media posts with professional fact-checking intelligence.
         </p>
       </div>
 
       <Card className="glass-card neon-border">
         <CardContent className="p-6">
           <Tabs defaultValue="text" className="w-full">
-            <TabsList className="grid w-full grid-cols-3 mb-8 h-12">
-              <TabsTrigger value="text" className="text-sm font-bold">
+            <TabsList className="grid w-full grid-cols-4 mb-8 h-12">
+              <TabsTrigger value="text" className="text-xs sm:text-sm font-bold">
                 <FileText className="mr-2 w-4 h-4" /> Text
               </TabsTrigger>
-              <TabsTrigger value="url" className="text-sm font-bold">
+              <TabsTrigger value="url" className="text-xs sm:text-sm font-bold">
                 <LinkIcon className="mr-2 w-4 h-4" /> URL
               </TabsTrigger>
-              <TabsTrigger value="voice" className="text-sm font-bold">
+              <TabsTrigger value="voice" className="text-xs sm:text-sm font-bold">
                 <Mic className="mr-2 w-4 h-4" /> Voice
+              </TabsTrigger>
+              <TabsTrigger value="file" className="text-xs sm:text-sm font-bold">
+                <FileSearch className="mr-2 w-4 h-4" /> File
               </TabsTrigger>
             </TabsList>
 
@@ -338,6 +432,86 @@ export default function AnalyzerPage() {
                   </div>
                 )}
               </div>
+            </TabsContent>
+
+            <TabsContent value="file" className="space-y-6 py-4">
+              <div className="text-center space-y-4">
+                <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto border border-primary/20">
+                  <Upload className="w-8 h-8 text-primary" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-xl font-headline font-bold">Analyze File or PDF</h3>
+                  <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+                    Upload a news article, report, or text file. TruthLens will extract the text for analysis.
+                  </p>
+                </div>
+              </div>
+
+              {!selectedFile ? (
+                <div className="relative group">
+                  <input
+                    type="file"
+                    accept=".txt,.pdf"
+                    onChange={handleFileUpload}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                    id="file-upload"
+                  />
+                  <label 
+                    htmlFor="file-upload"
+                    className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-white/10 rounded-2xl bg-secondary/20 group-hover:bg-secondary/30 group-hover:border-primary/50 transition-all"
+                  >
+                    <Upload className="w-8 h-8 text-muted-foreground mb-2 group-hover:text-primary transition-colors" />
+                    <span className="text-sm font-medium">Click or drag file here</span>
+                    <span className="text-[10px] text-muted-foreground mt-1 uppercase tracking-widest">PDF, TXT (Max 10MB)</span>
+                  </label>
+                </div>
+              ) : (
+                <div className="p-4 bg-secondary/30 border border-primary/30 rounded-2xl flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                      <FileIcon className="w-5 h-5 text-primary" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold truncate max-w-[200px] sm:max-w-xs">{fileName}</p>
+                      <p className="text-[10px] text-muted-foreground uppercase">Ready for Analysis</p>
+                    </div>
+                  </div>
+                  <Button variant="ghost" size="icon" onClick={clearFile} className="hover:bg-destructive/10 hover:text-destructive">
+                    <X className="w-4 h-4" />
+                  </Button>
+                </div>
+              )}
+
+              {fileError && (
+                <div className="bg-destructive/10 border border-destructive/20 text-destructive text-xs p-4 rounded-xl flex items-center gap-3">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{fileError}</span>
+                </div>
+              )}
+
+              {isExtractingFile && (
+                <div className="flex items-center justify-center space-x-2 text-sm text-primary animate-pulse py-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Extracting text from document...</span>
+                </div>
+              )}
+
+              <Button 
+                onClick={() => handleAnalysis("file")} 
+                className="w-full h-14 text-lg font-bold" 
+                disabled={loading || isExtractingFile || !fileText}
+              >
+                {loading ? (
+                   <div className="flex items-center justify-center">
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                    {loadingStep || "Analyzing Document..."}
+                  </div>
+                ) : (
+                  <div className="flex items-center">
+                    <FileSearch className="mr-2 h-5 w-5" /> Analyze Document Content
+                  </div>
+                )}
+              </Button>
             </TabsContent>
           </Tabs>
         </CardContent>

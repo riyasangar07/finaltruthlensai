@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview This file implements a Genkit flow for generating a comprehensive AI-powered news verification analysis.
@@ -12,8 +13,9 @@ import { z } from 'genkit';
 
 const AiNewsAnalysisInputSchema = z.object({
   inputText: z.string().describe('The original text or content to be analyzed.'),
-  inputType: z.string().describe('The type of input content (e.g., "text", "url").'),
+  inputType: z.string().describe('The type of input content (e.g., "text", "url", "voice", "file").'),
   inputUrl: z.string().optional().describe('The URL of the source if applicable.'),
+  inputFileName: z.string().optional().describe('The name of the uploaded file if applicable.'),
   sourceDomain: z.string().optional().describe('The domain of the source.'),
   articleTitle: z.string().optional().describe('The title of the article if extracted.'),
   articleDescription: z.string().optional().describe('The description of the article if extracted.'),
@@ -39,12 +41,17 @@ const explainNewsAnalysisPrompt = ai.definePrompt({
   output: { schema: AiNewsAnalysisOutputSchema },
   prompt: `You are a professional fact-checking and media literacy assistant. Analyze the given news content carefully.
 
-{{#if inputUrl}}
+{{#if (eq inputType "url")}}
 You are analyzing a news article extracted from a URL.
 URL: {{{inputUrl}}}
 Source domain: {{{sourceDomain}}}
 Title: {{{articleTitle}}}
 Description: {{{articleDescription}}}
+{{/if}}
+
+{{#if (eq inputType "file")}}
+You are analyzing text extracted from an uploaded file or PDF.
+File name: {{{inputFileName}}}
 {{/if}}
 
 Content to analyze:
@@ -60,10 +67,10 @@ Classify it as Likely True, Likely Fake, Misleading, Unverified, or Satire/Opini
 - Missing context or selective reporting
 - Logical consistency
 
-Important for URL analysis:
-- Do not assume the article is true just because it has a URL.
-- Check source credibility and domain reputation.
-- Look for clickbait indicators in the title and description.
+Important for URL and File analysis:
+- Do not assume the content is true just because it comes from a URL or a PDF.
+- Check source credibility and domain reputation if a URL is provided.
+- Look for clickbait indicators in the title and content patterns.
 
 Return ONLY a valid JSON object matching the requested schema.
 `
