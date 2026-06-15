@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -30,7 +29,7 @@ const QUIZ_QUESTIONS = [
     options: [
       { id: "A", text: "Official source link" },
       { id: "B", text: "Author name" },
-      { id: "C", text: \"'Share immediately before it is deleted'\" },
+      { id: "C", text: "Share immediately before it is deleted" },
       { id: "D", text: "Published date" }
     ],
     correct: "C"
