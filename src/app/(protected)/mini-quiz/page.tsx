@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -182,8 +183,11 @@ export default function MiniQuizPage() {
     };
 
     try {
-      // Save to quiz_results
-      await addDoc(collection(db, "quiz_results"), resultData);
+      // Save to quiz_results safely
+      const safeResultData = Object.fromEntries(
+        Object.entries(resultData).map(([key, value]) => [key, value === undefined ? null : value])
+      );
+      await addDoc(collection(db, "quiz_results"), safeResultData);
 
       // Update user achievement points
       if (user) {

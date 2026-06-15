@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useRef, useEffect } from "react";
@@ -38,31 +39,35 @@ export default function ChatbotPage() {
     setMessages(updatedMessagesWithUser);
     setLoading(true);
 
-    let assistantResponseText = "";
-
     try {
       // Call the assistant (which now has built-in fallback)
       const { response } = await chatbotFactCheckingAssistant({ message: userMessage });
-      assistantResponseText = response;
       
       const assistantMessage = { role: "assistant", message: response };
       setMessages([...updatedMessagesWithUser, assistantMessage]);
 
-      // Save to Firestore (silently)
+      // Save to Firestore (silently and safely)
       try {
-        await addDoc(collection(db, "chat_history"), {
+        const chatData = {
           userId: user?.uid || null,
           userEmail: user?.email || null,
           userMessage: userMessage || "",
           assistantResponse: response || "",
           createdAt: serverTimestamp(),
-        });
+        };
+        
+        // Remove any unintentional undefined values
+        const safeChatData = Object.fromEntries(
+          Object.entries(chatData).map(([key, value]) => [key, value === undefined ? null : value])
+        );
+
+        await addDoc(collection(db, "chat_history"), safeChatData);
       } catch (saveErr) {
         console.error("Failed to save chat to Firestore:", saveErr);
       }
     } catch (err) {
       console.error("Chat error:", err);
-      assistantResponseText = "I encountered an error while processing your request. I can still help you with basics like 'How to spot fake news?' or 'What is clickbait?'";
+      const assistantResponseText = "I encountered an error while processing your request. I can still help you with basics like 'How to spot fake news?' or 'What is clickbait?'";
       
       setMessages([...updatedMessagesWithUser, { 
         role: "assistant", 
